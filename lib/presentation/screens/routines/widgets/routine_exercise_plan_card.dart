@@ -1,0 +1,337 @@
+import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/app_strings.dart';
+import '../../../../core/theme/app_decorations.dart';
+import '../../../../domain/entities/routine.dart';
+import '../../../widgets/exercise_thumbnail.dart';
+
+/// Exercise block with set table (view or edit mode).
+class RoutineExercisePlanCard extends StatelessWidget {
+  const RoutineExercisePlanCard({
+    required this.exercise,
+    this.onRemove,
+    this.onChanged,
+    super.key,
+  });
+
+  final RoutineExercise exercise;
+  final VoidCallback? onRemove;
+  final ValueChanged<RoutineExercise>? onChanged;
+
+  bool get _editable => onChanged != null;
+
+  void _updateSet(int index, RoutineSetPlan updated) {
+    final sets = List<RoutineSetPlan>.from(exercise.sets);
+    sets[index] = updated;
+    onChanged!(exercise.copyWith(sets: sets));
+  }
+
+  void _addSet() {
+    const uuid = Uuid();
+    onChanged!(
+      exercise.copyWith(
+        sets: [
+          ...exercise.sets,
+          RoutineSetPlan(id: uuid.v4()),
+        ],
+      ),
+    );
+  }
+
+  void _removeSet(int index) {
+    if (exercise.sets.length <= 1) return;
+    final sets = List<RoutineSetPlan>.from(exercise.sets)..removeAt(index);
+    onChanged!(exercise.copyWith(sets: sets));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      decoration: AppDecorations.glowCard(isDark),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                if (exercise.exerciseGifUrl != null)
+                  ExerciseThumbnail(
+                    gifUrl: exercise.exerciseGifUrl!,
+                    width: 44,
+                    height: 44,
+                    borderRadius: BorderRadius.circular(10),
+                    iconSize: 22,
+                  ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    exercise.exerciseName,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontSize: 18,
+                        ),
+                  ),
+                ),
+                if (onRemove != null)
+                  IconButton(
+                    icon: const Icon(Icons.close, size: 22),
+                    onPressed: onRemove,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _SetTableHeader(showActions: _editable),
+            ...exercise.sets.asMap().entries.map((entry) {
+              final index = entry.key;
+              final set = entry.value;
+              return _SetTableRow(
+                setLabel: '${index + 1}',
+                previous: '—',
+                weight: set.weight,
+                reps: set.reps,
+                editable: _editable,
+                canRemove: _editable && exercise.sets.length > 1,
+                onRemove: () => _removeSet(index),
+                onWeightChanged: (weight) =>
+                    _updateSet(index, set.copyWith(weight: weight, clearWeight: weight == null)),
+                onRepsChanged: (reps) =>
+                    _updateSet(index, set.copyWith(reps: reps, clearReps: reps == null)),
+              );
+            }),
+            if (_editable) ...[
+              const SizedBox(height: 4),
+              TextButton.icon(
+                onPressed: _addSet,
+                icon: const Icon(Icons.add, size: 20),
+                label: const Text('Přidat sérii'),
+                style: TextButton.styleFrom(
+                  alignment: Alignment.centerLeft,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SetTableHeader extends StatelessWidget {
+  const _SetTableHeader({this.showActions = false});
+
+  final bool showActions;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          _HeaderCell(AppStrings.set, flex: 2),
+          _HeaderCell(AppStrings.previous, flex: 3),
+          _HeaderCell(AppStrings.weight, flex: 3),
+          _HeaderCell(AppStrings.reps, flex: 3),
+          if (showActions) const SizedBox(width: 36),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeaderCell extends StatelessWidget {
+  const _HeaderCell(this.text, {required this.flex});
+
+  final String text;
+  final int flex;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      flex: flex,
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: Theme.of(context)
+                  .colorScheme
+                  .onSurface
+                  .withValues(alpha: 0.6),
+              fontWeight: FontWeight.w600,
+            ),
+      ),
+    );
+  }
+}
+
+class _SetTableRow extends StatelessWidget {
+  const _SetTableRow({
+    required this.setLabel,
+    required this.previous,
+    required this.weight,
+    required this.reps,
+    this.editable = false,
+    this.canRemove = false,
+    this.onRemove,
+    this.onWeightChanged,
+    this.onRepsChanged,
+  });
+
+  final String setLabel;
+  final String previous;
+  final double? weight;
+  final int? reps;
+  final bool editable;
+  final bool canRemove;
+  final VoidCallback? onRemove;
+  final ValueChanged<double?>? onWeightChanged;
+  final ValueChanged<int?>? onRepsChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceVariant.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            flex: 2,
+            child: Text(
+              setLabel,
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+          ),
+          Expanded(flex: 3, child: Text(previous)),
+          Expanded(
+            flex: 3,
+            child: editable
+                ? _SetValueField(
+                    value: weight?.toString() ?? '',
+                    hint: '—',
+                    onChanged: (text) {
+                      if (text.trim().isEmpty) {
+                        onWeightChanged?.call(null);
+                        return;
+                      }
+                      final parsed =
+                          double.tryParse(text.trim().replaceAll(',', '.'));
+                      onWeightChanged?.call(parsed);
+                    },
+                  )
+                : Text(
+                    weight != null ? '$weight' : '—',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+          ),
+          Expanded(
+            flex: 3,
+            child: editable
+                ? _SetValueField(
+                    value: reps?.toString() ?? '',
+                    hint: '—',
+                    onChanged: (text) {
+                      if (text.trim().isEmpty) {
+                        onRepsChanged?.call(null);
+                        return;
+                      }
+                      final parsed = int.tryParse(text.trim());
+                      onRepsChanged?.call(parsed);
+                    },
+                  )
+                : Text(reps != null ? '$reps' : '—'),
+          ),
+          if (canRemove)
+            IconButton(
+              onPressed: onRemove,
+              icon: Icon(
+                Icons.remove_circle_outline,
+                size: 20,
+                color: Theme.of(context).colorScheme.error.withValues(alpha: 0.8),
+              ),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              tooltip: 'Odebrat sérii',
+            )
+          else if (editable)
+            const SizedBox(width: 36),
+        ],
+      ),
+    );
+  }
+}
+
+class _SetValueField extends StatefulWidget {
+  const _SetValueField({
+    required this.value,
+    required this.hint,
+    required this.onChanged,
+  });
+
+  final String value;
+  final String hint;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_SetValueField> createState() => _SetValueFieldState();
+}
+
+class _SetValueFieldState extends State<_SetValueField> {
+  late final TextEditingController _controller;
+  late final FocusNode _focusNode;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.value);
+    _focusNode = FocusNode();
+  }
+
+  @override
+  void didUpdateWidget(_SetValueField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_focusNode.hasFocus && oldWidget.value != widget.value) {
+      _controller.text = widget.value;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: _controller,
+      focusNode: _focusNode,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      textAlign: TextAlign.start,
+      style: const TextStyle(fontWeight: FontWeight.w600),
+      decoration: InputDecoration(
+        hintText: widget.hint,
+        isDense: true,
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: UnderlineInputBorder(
+          borderSide: BorderSide(color: AppColors.primary.withValues(alpha: 0.6)),
+        ),
+        contentPadding: const EdgeInsets.symmetric(vertical: 4),
+      ),
+      onChanged: widget.onChanged,
+    );
+  }
+}

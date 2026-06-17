@@ -1,0 +1,33 @@
+import 'package:isar/isar.dart';
+
+import 'isar_schemas.dart';
+
+/// Opens and provides the Isar database instance.
+class IsarService {
+  IsarService._();
+  static Isar? _instance;
+
+  static Future<Isar> get instance async {
+    if (_instance != null && _instance!.isOpen) return _instance!;
+    throw StateError('Isar not initialized. Call IsarService.init() first.');
+  }
+
+  static Future<Isar> init(String directory) async {
+    if (_instance != null && _instance!.isOpen) return _instance!;
+    _instance = await Isar.open(
+      [
+        CachedExerciseEntitySchema,
+        CachedExerciseListEntitySchema,
+        LocalRoutineEntitySchema,
+        WorkoutDraftEntitySchema,
+      ],
+      directory: directory,
+    );
+    return _instance!;
+  }
+
+  static Future<void> close() async {
+    await _instance?.close();
+    _instance = null;
+  }
+}
