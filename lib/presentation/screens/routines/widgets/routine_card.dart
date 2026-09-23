@@ -37,7 +37,7 @@ class RoutineCard extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 14),
         padding: const EdgeInsets.only(right: 24),
         decoration: BoxDecoration(
-          color: AppColors.accent,
+          color: AppColors.secondary,
           borderRadius: BorderRadius.circular(22),
         ),
         child: const Icon(Icons.delete, color: Colors.white, size: 28),
@@ -57,15 +57,13 @@ class RoutineCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        gradient: AppDecorations.primaryGradient,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
+                      width: 52,
+                      height: 52,
+                      decoration: AppDecorations.limeCircle(),
                       child: const Icon(
-                        LucideIcons.list,
-                        color: Colors.white,
-                        size: 26,
+                        LucideIcons.play,
+                        color: AppColors.onPrimary,
+                        size: 22,
                       ),
                     ),
                     const SizedBox(width: 16),

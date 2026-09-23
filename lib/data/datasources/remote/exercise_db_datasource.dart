@@ -7,7 +7,7 @@ import '../../../core/errors/failures.dart';
 import '../../../core/network/request_throttle.dart';
 import '../../models/exercise_model.dart';
 import '../local/isar_local_datasource.dart';
-import '../local/isar_schemas.dart';
+import '../local/local_records.dart';
 
 /// ExerciseDB V1 API data source (oss.exercisedb.dev).
 class ExerciseDbDataSource {
@@ -97,16 +97,17 @@ class ExerciseDbDataSource {
           await _local.cacheExerciseList(cacheKey, jsonEncode(data));
           for (final exercise in page.exercises) {
             await _local.cacheExercise(
-              CachedExerciseEntity()
-                ..exerciseId = exercise.id
-                ..name = exercise.name
-                ..gifUrl = exercise.gifUrl
-                ..bodyParts = exercise.bodyParts
-                ..equipments = exercise.equipments
-                ..targetMuscles = exercise.targetMuscles
-                ..secondaryMuscles = exercise.secondaryMuscles
-                ..instructions = exercise.instructions
-                ..cachedAt = DateTime.now(),
+              CachedExerciseRecord(
+                exerciseId: exercise.id,
+                name: exercise.name,
+                gifUrl: exercise.gifUrl,
+                bodyParts: exercise.bodyParts,
+                equipments: exercise.equipments,
+                targetMuscles: exercise.targetMuscles,
+                secondaryMuscles: exercise.secondaryMuscles,
+                instructions: exercise.instructions,
+                cachedAt: DateTime.now(),
+              ),
             );
           }
         }
@@ -163,16 +164,17 @@ class ExerciseDbDataSource {
 
         if (_local != null) {
           await _local.cacheExercise(
-            CachedExerciseEntity()
-              ..exerciseId = exercise.id
-              ..name = exercise.name
-              ..gifUrl = exercise.gifUrl
-              ..bodyParts = exercise.bodyParts
-              ..equipments = exercise.equipments
-              ..targetMuscles = exercise.targetMuscles
-              ..secondaryMuscles = exercise.secondaryMuscles
-              ..instructions = exercise.instructions
-              ..cachedAt = DateTime.now(),
+            CachedExerciseRecord(
+              exerciseId: exercise.id,
+              name: exercise.name,
+              gifUrl: exercise.gifUrl,
+              bodyParts: exercise.bodyParts,
+              equipments: exercise.equipments,
+              targetMuscles: exercise.targetMuscles,
+              secondaryMuscles: exercise.secondaryMuscles,
+              instructions: exercise.instructions,
+              cachedAt: DateTime.now(),
+            ),
           );
         }
 

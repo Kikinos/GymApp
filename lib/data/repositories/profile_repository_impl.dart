@@ -37,7 +37,6 @@ class ProfileRepositoryImpl implements ProfileRepository {
     return ProfileStats(
       totalWorkouts: stats['totalWorkouts'] as int? ?? 0,
       totalDurationSeconds: stats['totalDurationSeconds'] as int? ?? 0,
-      favoriteExerciseName: stats['favoriteExerciseName'] as String?,
     );
   }
 }

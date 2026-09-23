@@ -28,7 +28,9 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
   @override
   Future<AppSettings> build() async {
     final repo = await ref.watch(settingsRepositoryProvider.future);
-    return repo.getSettings();
+    final settings = await repo.getSettings();
+    await _applyReminder(settings);
+    return settings;
   }
 
   Future<void> updateSettings(AppSettings settings) async {
@@ -54,10 +56,23 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
 
   Future<void> setMorningReminder({required bool enabled, String? time}) async {
     final current = state.value ?? const AppSettings();
-    await updateSettings(current.copyWith(
+    final next = current.copyWith(
       morningReminderEnabled: enabled,
       morningReminderTime: time ?? current.morningReminderTime,
-    ));
+    );
+    await updateSettings(next);
+    await _applyReminder(next);
+  }
+
+  Future<void> _applyReminder(AppSettings settings) async {
+    final notification = ref.read(notificationServiceProvider);
+    try {
+      await notification.initialize();
+      await notification.scheduleMorningReminder(
+        time: settings.morningReminderTime,
+        enabled: settings.morningReminderEnabled,
+      );
+    } catch (_) {}
   }
 }
 

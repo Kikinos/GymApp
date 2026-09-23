@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/errors/failures.dart';
-import '../../../core/theme/app_decorations.dart';
 import '../../providers/dependency_providers.dart';
 import '../../widgets/app_background.dart';
 import 'auth_loading_screen.dart';
@@ -21,6 +21,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _isLoading = false;
+  bool _staySignedIn = false;
   String? _error;
 
   @override
@@ -39,6 +40,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       await ref.read(authRepositoryProvider).signInWithEmail(
             email: _emailController.text.trim(),
             password: _passwordController.text,
+            staySignedIn: _staySignedIn,
           );
       if (mounted) GoRouter.of(context).refresh();
     } on AuthFailure catch (e) {
@@ -58,6 +60,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     try {
       await ref.read(authRepositoryProvider).signInWithMagicLink(
             email: _emailController.text.trim(),
+            staySignedIn: _staySignedIn,
           );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -90,16 +93,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(height: 48),
-                  ShaderMask(
-                    shaderCallback: (bounds) =>
-                        AppDecorations.heroGradient.createShader(bounds),
-                    child: Text(
-                      AppStrings.appName,
-                      style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                            color: Colors.white,
-                          ),
-                      textAlign: TextAlign.center,
-                    ),
+                  Text(
+                    AppStrings.appName,
+                    style: Theme.of(context).textTheme.displayLarge?.copyWith(
+                          color: AppColors.primary,
+                        ),
+                    textAlign: TextAlign.center,
                   ),
               const SizedBox(height: 48),
               TextField(
@@ -115,6 +114,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 obscureText: true,
                 onSubmitted: (_) => _signIn(),
               ),
+              CheckboxListTile(
+                value: _staySignedIn,
+                onChanged: _isLoading
+                    ? null
+                    : (value) => setState(() => _staySignedIn = value ?? false),
+                title: const Text(AppStrings.staySignedIn),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+              ),
               if (_error != null) ...[
                 const SizedBox(height: 16),
                 Text(
@@ -126,10 +134,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ElevatedButton(
                 onPressed: _isLoading ? null : _signIn,
                 child: _isLoading
-                    ? const SizedBox(
+                    ? SizedBox(
                         height: 20,
                         width: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppColors.onPrimary,
+                        ),
                       )
                     : const Text(AppStrings.login),
               ),

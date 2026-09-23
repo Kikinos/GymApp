@@ -107,7 +107,7 @@ class _GymBottomBar extends StatelessWidget {
       child: DecoratedBox(
         decoration: AppDecorations.navBar(isDark),
         child: SizedBox(
-          height: 64,
+          height: 80,
           child: Row(
             children: [
               _NavSlot(
@@ -214,33 +214,23 @@ class _CenterWorkoutSlot extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                gradient: AppDecorations.accentGradient,
-                borderRadius: BorderRadius.circular(14),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.accent.withValues(alpha: 0.35),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
+              width: 56,
+              height: 56,
+              decoration: AppDecorations.limeCircle(),
               child: const Icon(
                 LucideIcons.play,
                 color: AppColors.onPrimary,
-                size: 20,
+                size: 22,
               ),
             ),
-            const SizedBox(height: 3),
+            const SizedBox(height: 2),
             Text(
               'Start',
               style: TextStyle(
                 fontSize: 10,
                 height: 1,
                 fontWeight: FontWeight.w700,
-                color: AppColors.accent,
+                color: AppColors.primary,
               ),
             ),
           ],
@@ -285,10 +275,7 @@ class _RoutinePickerSheet extends StatelessWidget {
                 children: [
                   Container(
                     padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      gradient: AppDecorations.accentGradient,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+                    decoration: AppDecorations.limeCircle(),
                     child: const Icon(
                       LucideIcons.dumbbell,
                       color: AppColors.onPrimary,

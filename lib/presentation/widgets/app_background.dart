@@ -22,7 +22,7 @@ class AppBackground extends StatelessWidget {
             right: -60,
             child: _Blob(
               size: 220,
-              color: AppColors.primary.withValues(alpha: isDark ? 0.18 : 0.12),
+              color: AppColors.primary.withValues(alpha: isDark ? 0.08 : 0.14),
             ),
           ),
           Positioned(
@@ -30,7 +30,7 @@ class AppBackground extends StatelessWidget {
             left: -40,
             child: _Blob(
               size: 160,
-              color: AppColors.accent.withValues(alpha: isDark ? 0.1 : 0.08),
+              color: AppColors.primary.withValues(alpha: isDark ? 0.05 : 0.08),
             ),
           ),
         ],

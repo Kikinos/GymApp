@@ -71,7 +71,7 @@ class HomeScreen extends ConsumerWidget {
                       ),
                       child: const Icon(
                         LucideIcons.dumbbell,
-                        color: Colors.white,
+                        color: AppColors.onPrimary,
                         size: 20,
                       ),
                     ),
@@ -126,12 +126,12 @@ class HomeScreen extends ConsumerWidget {
                           leading: Container(
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              color: AppColors.accent.withValues(alpha: 0.15),
+                              color: AppColors.primary.withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: const Icon(
                               LucideIcons.trophy,
-                              color: AppColors.accent,
+                              color: AppColors.primary,
                               size: 20,
                             ),
                           ),
@@ -164,57 +164,42 @@ class _HeroHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: AppDecorations.heroGradient,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.35),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
+    final displayName = username.isEmpty ? 'atlet' : username;
+    final initial = displayName.substring(0, 1).toUpperCase();
+
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                AppStrings.greeting,
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                displayName,
+                style: Theme.of(context).textTheme.displayLarge?.copyWith(
+                      fontSize: 32,
+                    ),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            AppStrings.greeting,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Colors.white.withValues(alpha: 0.85),
-                ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            username.isEmpty ? 'atlet' : username,
-            style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                  fontSize: 30,
-                  color: Colors.white,
-                ),
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(LucideIcons.flame, color: Colors.white, size: 16),
-                SizedBox(width: 6),
-                Text(
-                  'Drž tempo — každý trénink se počítá',
-                  style: TextStyle(color: Colors.white, fontSize: 12),
-                ),
-              ],
+        ),
+        CircleAvatar(
+          radius: 24,
+          backgroundColor: AppColors.primary,
+          child: Text(
+            initial,
+            style: const TextStyle(
+              color: AppColors.onPrimary,
+              fontWeight: FontWeight.w800,
+              fontSize: 18,
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -242,7 +227,7 @@ class _QuickStatsRow extends StatelessWidget {
             icon: LucideIcons.target,
             label: 'Cíl',
             value: '4+',
-            color: AppColors.accent,
+            color: AppColors.primary,
           ),
         ),
       ],
@@ -266,6 +251,7 @@ class _StatChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = AppColors.readableAccent(isDark);
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -275,21 +261,29 @@ class _StatChip extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.15),
+              color: AppColors.primary.withValues(alpha: isDark ? 0.18 : 0.35),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(icon, size: 18, color: color),
+            child: Icon(icon, size: 18, color: accent),
           ),
           const SizedBox(width: 10),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: Theme.of(context).textTheme.labelSmall),
+              Text(
+                label,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: isDark
+                          ? AppColors.onSurface
+                          : AppColors.lightOnSurface,
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
               Text(
                 value,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontSize: 20,
-                      color: color,
+                      color: accent,
                     ),
               ),
             ],
@@ -360,18 +354,25 @@ class _WeeklySummary extends StatelessWidget {
                 height: 34,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: active ? AppDecorations.accentGradient : null,
-                  color: active ? null : AppColors.surfaceVariant,
+                  color: active
+                      ? AppColors.primary
+                      : (isDark
+                          ? AppColors.surfaceVariant
+                          : AppColors.lightSurfaceVariant),
                 ),
                 child: active
-                    ? const Icon(LucideIcons.check, size: 16, color: Colors.white)
+                    ? const Icon(
+                        LucideIcons.check,
+                        size: 16,
+                        color: AppColors.onPrimary,
+                      )
                     : null,
               ),
               const SizedBox(height: 6),
               Text(
                 labels[day.weekday - 1],
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: active ? AppColors.accent : null,
+                      color: active ? AppColors.primary : null,
                       fontWeight: active ? FontWeight.w700 : null,
                     ),
               ),

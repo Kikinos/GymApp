@@ -193,12 +193,10 @@ class ProfileStats {
   const ProfileStats({
     this.totalWorkouts = 0,
     this.totalDurationSeconds = 0,
-    this.favoriteExerciseName,
   });
 
   final int totalWorkouts;
   final int totalDurationSeconds;
-  final String? favoriteExerciseName;
 }
 
 /// App user settings stored locally.

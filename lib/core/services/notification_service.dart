@@ -1,10 +1,13 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 /// Local notification service for rest timer and reminders.
 class NotificationService {
-  NotificationService();
+  NotificationService._();
+  static final NotificationService instance = NotificationService._();
+  factory NotificationService() => instance;
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
@@ -15,7 +18,7 @@ class NotificationService {
   bool _initialized = false;
 
   Future<void> initialize() async {
-    if (_initialized) return;
+    if (_initialized || kIsWeb) return;
 
     tz_data.initializeTimeZones();
 
@@ -42,8 +45,8 @@ class NotificationService {
 
     const reminderChannel = AndroidNotificationChannel(
       reminderChannelId,
-      'Připomínka tréninku',
-      description: 'Ranní připomínka na trénink',
+      'Připomínka',
+      description: 'Připomínka na trénink',
       importance: Importance.defaultImportance,
     );
 
@@ -56,6 +59,7 @@ class NotificationService {
   }
 
   Future<bool> requestPermissions() async {
+    if (kIsWeb) return false;
     final ios = _plugin.resolvePlatformSpecificImplementation<
         IOSFlutterLocalNotificationsPlugin>();
     final granted = await ios?.requestPermissions(
@@ -70,6 +74,7 @@ class NotificationService {
   }
 
   Future<void> showRestTimerComplete() async {
+    if (kIsWeb || !_initialized) return;
     const details = NotificationDetails(
       android: AndroidNotificationDetails(
         restChannelId,
@@ -93,6 +98,7 @@ class NotificationService {
     required String time,
     required bool enabled,
   }) async {
+    if (kIsWeb || !_initialized) return;
     await _plugin.cancel(2);
     if (!enabled) return;
 
@@ -116,8 +122,8 @@ class NotificationService {
     const details = NotificationDetails(
       android: AndroidNotificationDetails(
         reminderChannelId,
-        'Připomínka tréninku',
-        channelDescription: 'Ranní připomínka',
+        'Připomínka',
+        channelDescription: 'Připomínka na trénink',
       ),
       iOS: DarwinNotificationDetails(),
     );

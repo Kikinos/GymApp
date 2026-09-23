@@ -1,0 +1,12 @@
+{
+    "name": "GymLog",
+    "short_name": "GymLog",
+    "start_url": ".",
+    "display": "standalone",
+    "background_color": "#0A0F0A",
+    "theme_color": "#C8F53A",
+    "description": "GymLog — plánování tréninků a záznam sérií.",
+    "orientation": "portrait-primary",
+    "prefer_related_applications": false,
+    "icons": []
+}

@@ -6,7 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../../domain/entities/routine.dart';
 import '../../domain/repositories/routine_repository.dart';
 import '../datasources/local/isar_local_datasource.dart';
-import '../datasources/local/isar_schemas.dart';
+import '../datasources/local/local_records.dart';
 import '../datasources/supabase/supabase_routine_datasource.dart';
 import '../models/routine_model.dart';
 
@@ -171,20 +171,22 @@ class RoutineRepositoryImpl implements RoutineRepository {
 
   Future<void> _saveLocal(RoutineModel model, {required bool pendingSync}) async {
     await _local.saveLocalRoutine(
-      LocalRoutineEntity()
-        ..routineId = model.id
-        ..userId = model.userId
-        ..name = model.name
-        ..description = model.description
-        ..createdAt = model.createdAt
-        ..updatedAt = model.updatedAt
-        ..exercisesJson = jsonEncode(model.exercises.map((e) => e.toJson()).toList())
-        ..pendingSync = pendingSync
-        ..isDeleted = false,
+      LocalRoutineRecord(
+        routineId: model.id,
+        userId: model.userId,
+        name: model.name,
+        description: model.description,
+        createdAt: model.createdAt,
+        updatedAt: model.updatedAt,
+        exercisesJson:
+            jsonEncode(model.exercises.map((e) => e.toJson()).toList()),
+        pendingSync: pendingSync,
+        isDeleted: false,
+      ),
     );
   }
 
-  Routine _localToEntity(LocalRoutineEntity local) {
+  Routine _localToEntity(LocalRoutineRecord local) {
     final exercises = (jsonDecode(local.exercisesJson) as List<dynamic>)
         .map((e) => RoutineExerciseModel.fromJson(e as Map<String, dynamic>))
         .toList();
@@ -199,7 +201,10 @@ class RoutineRepositoryImpl implements RoutineRepository {
     ).toEntity();
   }
 
-  RoutineModel _mergeWithPendingLocal(RoutineModel remote, LocalRoutineEntity? local) {
+  RoutineModel _mergeWithPendingLocal(
+    RoutineModel remote,
+    LocalRoutineRecord? local,
+  ) {
     if (local == null || !local.pendingSync) return remote;
 
     final localExercises = (jsonDecode(local.exercisesJson) as List<dynamic>)

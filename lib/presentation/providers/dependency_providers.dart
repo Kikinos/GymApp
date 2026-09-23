@@ -1,10 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:isar/isar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/datasources/local/isar_local_datasource.dart';
-import '../../data/datasources/local/isar_service.dart';
 import '../../data/datasources/remote/exercise_db_datasource.dart';
 import '../../data/datasources/supabase/supabase_auth_datasource.dart';
 import '../../data/datasources/supabase/supabase_routine_datasource.dart';
@@ -27,11 +25,7 @@ import '../../domain/usecases/save_workout_draft.dart';
 import '../../domain/usecases/start_workout.dart';
 import '../../core/services/notification_service.dart';
 
-import '../../data/datasources/local/isar_service.dart';
-
 // Core services
-final isarProvider = FutureProvider<Isar>((ref) => IsarService.instance);
-
 final sharedPreferencesProvider =
     FutureProvider<SharedPreferences>((ref) async {
   return SharedPreferences.getInstance();
@@ -43,8 +37,7 @@ final notificationServiceProvider = Provider<NotificationService>((ref) {
 
 // Data sources
 final isarLocalDataSourceProvider = FutureProvider<IsarLocalDataSource>((ref) async {
-  final isar = await ref.watch(isarProvider.future);
-  return IsarLocalDataSource(isar);
+  return IsarLocalDataSource();
 });
 
 final supabaseAuthDataSourceProvider = Provider<SupabaseAuthDataSource>((ref) {

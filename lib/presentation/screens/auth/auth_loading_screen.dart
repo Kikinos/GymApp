@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
-import '../../../core/theme/app_decorations.dart';
 import '../../widgets/app_background.dart';
 
 /// Splash shown while auth session and profile are resolved.
@@ -41,16 +41,12 @@ class _AppTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ShaderMask(
-      shaderCallback: (bounds) =>
-          AppDecorations.heroGradient.createShader(bounds),
-      child: Text(
-        AppStrings.appName,
-        style: Theme.of(context).textTheme.displayLarge?.copyWith(
-              color: Colors.white,
-            ),
-        textAlign: TextAlign.center,
-      ),
+    return Text(
+      AppStrings.appName,
+      style: Theme.of(context).textTheme.displayLarge?.copyWith(
+            color: AppColors.primary,
+          ),
+      textAlign: TextAlign.center,
     );
   }
 }

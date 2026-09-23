@@ -43,7 +43,7 @@ class EmptyState extends StatelessWidget {
               child: Icon(
                 icon ?? LucideIcons.dumbbell,
                 size: 32,
-                color: Colors.white,
+                color: AppColors.onPrimary,
               ),
             ),
             const SizedBox(height: 20),

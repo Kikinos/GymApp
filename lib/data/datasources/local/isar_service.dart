@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:isar/isar.dart';
 
 import 'isar_schemas.dart';
@@ -7,13 +8,20 @@ class IsarService {
   IsarService._();
   static Isar? _instance;
 
+  static Isar? get instanceOrNull {
+    if (_instance != null && _instance!.isOpen) return _instance;
+    return null;
+  }
+
   static Future<Isar> get instance async {
-    if (_instance != null && _instance!.isOpen) return _instance!;
+    final current = instanceOrNull;
+    if (current != null) return current;
     throw StateError('Isar not initialized. Call IsarService.init() first.');
   }
 
-  static Future<Isar> init(String directory) async {
-    if (_instance != null && _instance!.isOpen) return _instance!;
+  static Future<Isar?> init(String directory) async {
+    if (kIsWeb) return null;
+    if (_instance != null && _instance!.isOpen) return _instance;
     _instance = await Isar.open(
       [
         CachedExerciseEntitySchema,
@@ -23,7 +31,7 @@ class IsarService {
       ],
       directory: directory,
     );
-    return _instance!;
+    return _instance;
   }
 
   static Future<void> close() async {

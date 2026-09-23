@@ -106,33 +106,20 @@ class SupabaseProfileDataSource {
   Future<Map<String, dynamic>> getProfileStats(String userId) async {
     final sessions = await _client
         .from('workout_sessions')
-        .select('duration_seconds, routine_name')
+        .select('duration_seconds')
         .eq('user_id', userId)
         .not('finished_at', 'is', null);
 
     final list = sessions as List<dynamic>;
     var totalDuration = 0;
-    final exerciseCounts = <String, int>{};
 
     for (final s in list) {
       totalDuration += (s['duration_seconds'] as int?) ?? 0;
-      final name = s['routine_name'] as String? ?? '';
-      exerciseCounts[name] = (exerciseCounts[name] ?? 0) + 1;
     }
-
-    String? favorite;
-    var maxCount = 0;
-    exerciseCounts.forEach((name, count) {
-      if (count > maxCount) {
-        maxCount = count;
-        favorite = name;
-      }
-    });
 
     return {
       'totalWorkouts': list.length,
       'totalDurationSeconds': totalDuration,
-      'favoriteExerciseName': favorite,
     };
   }
 }

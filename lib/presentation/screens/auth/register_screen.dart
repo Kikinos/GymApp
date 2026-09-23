@@ -18,6 +18,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _isLoading = false;
+  bool _staySignedIn = false;
   String? _error;
   String? _info;
 
@@ -38,6 +39,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       final response = await ref.read(authRepositoryProvider).signUpWithEmail(
             email: _emailController.text.trim(),
             password: _passwordController.text,
+            staySignedIn: _staySignedIn,
           );
 
       if (!mounted) return;
@@ -81,6 +83,15 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 controller: _passwordController,
                 decoration: const InputDecoration(labelText: AppStrings.password),
                 obscureText: true,
+              ),
+              CheckboxListTile(
+                value: _staySignedIn,
+                onChanged: _isLoading
+                    ? null
+                    : (value) => setState(() => _staySignedIn = value ?? false),
+                title: const Text(AppStrings.staySignedIn),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
               ),
               if (_error != null) ...[
                 const SizedBox(height: 16),

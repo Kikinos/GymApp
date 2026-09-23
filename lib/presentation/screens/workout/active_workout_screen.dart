@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -128,51 +127,116 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
           ],
         ),
         actions: [
-          TextButton(
-            onPressed: _finishWorkout,
-            child: const Text(AppStrings.finishWorkout),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: FilledButton(
+              onPressed: _finishWorkout,
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              ),
+              child: const Text(AppStrings.finishWorkout),
+            ),
           ),
         ],
       ),
-      body: Column(
-        children: [
-          if (state.restTimer.isRunning || state.restTimer.secondsLeft > 0)
-            RestTimerWidget(
-              restTimer: state.restTimer,
-              onAdjust: (d) => ref.read(activeWorkoutProvider.notifier).adjustRest(d),
-              onReset: () => ref.read(activeWorkoutProvider.notifier).resetRest(),
-              onSkip: () => ref.read(activeWorkoutProvider.notifier).skipRest(),
-            ),
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: state.exercises.length,
-              itemBuilder: (context, index) {
-                return ExerciseCard(
-                  exercise: state.exercises[index],
-                  exerciseIndex: index,
-                  useLbs: useLbs,
-                  newPrSetIds: state.newPrSetIds,
-                  onToggleExpanded: () =>
-                      ref.read(activeWorkoutProvider.notifier).toggleExerciseExpanded(index),
-                  onCompleteSet: (setIndex) => ref
-                      .read(activeWorkoutProvider.notifier)
-                      .completeSet(exerciseIndex: index, setIndex: setIndex),
-                  onUpdateSet: (setIndex, reps, weight) => ref
-                      .read(activeWorkoutProvider.notifier)
-                      .updateSet(
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final showRest =
+              state.restTimer.isRunning || state.restTimer.secondsLeft > 0;
+          final rest = showRest
+              ? RestTimerWidget(
+                  restTimer: state.restTimer,
+                  onAdjust: (d) =>
+                      ref.read(activeWorkoutProvider.notifier).adjustRest(d),
+                  onReset: () =>
+                      ref.read(activeWorkoutProvider.notifier).resetRest(),
+                  onSkip: () =>
+                      ref.read(activeWorkoutProvider.notifier).skipRest(),
+                )
+              : null;
+          final exercises = _ExerciseList(
+            itemCount: state.exercises.length,
+            itemBuilder: (index) => ExerciseCard(
+              exercise: state.exercises[index],
+              exerciseIndex: index,
+              useLbs: useLbs,
+              newPrSetIds: state.newPrSetIds,
+              onToggleExpanded: () => ref
+                  .read(activeWorkoutProvider.notifier)
+                  .toggleExerciseExpanded(index),
+              onCompleteSet: (setIndex) => ref
+                  .read(activeWorkoutProvider.notifier)
+                  .completeSet(exerciseIndex: index, setIndex: setIndex),
+              onUpdateSet: (setIndex, reps, weight) =>
+                  ref.read(activeWorkoutProvider.notifier).updateSet(
                         exerciseIndex: index,
                         setIndex: setIndex,
                         reps: reps,
                         weight: weight,
                       ),
-                  onAddSet: () =>
-                      ref.read(activeWorkoutProvider.notifier).addSet(index),
-                );
-              },
+              onAddSet: () =>
+                  ref.read(activeWorkoutProvider.notifier).addSet(index),
             ),
-          ),
-        ],
+          );
+
+          final wide = constraints.maxWidth >= 900 && rest != null;
+          if (wide) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(width: 280, child: rest),
+                  const SizedBox(width: 16),
+                  Expanded(child: exercises),
+                ],
+              ),
+            );
+          }
+
+          return Column(
+            children: [
+              if (rest != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 420),
+                      child: rest,
+                    ),
+                  ),
+                ),
+              Expanded(child: exercises),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ExerciseList extends StatelessWidget {
+  const _ExerciseList({
+    required this.itemCount,
+    required this.itemBuilder,
+  });
+
+  final int itemCount;
+  final Widget Function(int index) itemBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: ListView.builder(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          itemCount: itemCount,
+          itemBuilder: (context, index) => itemBuilder(index),
+        ),
       ),
     );
   }

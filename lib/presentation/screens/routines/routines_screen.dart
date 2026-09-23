@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../../core/constants/app_strings.dart';
 import '../../../domain/entities/routine.dart';
@@ -21,11 +20,22 @@ class RoutinesScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: const GymAppBar(title: AppStrings.routines),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => context.push('/routines/new'),
-        icon: const Icon(Icons.add),
-        label: const Text(AppStrings.newRoutine),
+      appBar: GymAppBar(
+        title: AppStrings.routines,
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: FilledButton.icon(
+              onPressed: () => context.push('/routines/new'),
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Nová'),
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+              ),
+            ),
+          ),
+        ],
       ),
       body: routines.when(
         data: (list) {
