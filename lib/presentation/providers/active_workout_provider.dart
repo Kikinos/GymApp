@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,14 +21,32 @@ class ActiveWorkoutNotifier extends StateNotifier<ActiveWorkoutState?> {
   Timer? _autosaveTimer;
   final _uuid = const Uuid();
 
+  /// Okamžik, od kterého stopky počítají, podle hodin zařízení.
+  ///
+  /// `startedAt` ze serveru se na něj použít nedá: dokud se časy ukládaly
+  /// bez časové zóny, vracel se posunutý o 1–2 hodiny do budoucnosti
+  /// a stopky stály na nule.
+  DateTime _clockAnchor = DateTime.now();
+
   void init(ActiveWorkoutState initial) {
     state = initial;
+    _clockAnchor =
+        DateTime.now().subtract(Duration(seconds: initial.elapsedSeconds));
     _startElapsedTimer();
     _startAutosave();
   }
 
   void restore(ActiveWorkoutState restored) {
     state = restored;
+    // Po obnovení se má započítat i čas, kdy byla aplikace zavřená —
+    // pokud je začátek tréninku věrohodný, počítá se od něj.
+    final now = DateTime.now();
+    final sinceStart = now.difference(restored.startedAt);
+    final plausible =
+        !sinceStart.isNegative && sinceStart < const Duration(hours: 12);
+    _clockAnchor = plausible
+        ? restored.startedAt
+        : now.subtract(Duration(seconds: restored.elapsedSeconds));
     _startElapsedTimer();
     _startAutosave();
   }
@@ -35,8 +54,13 @@ class ActiveWorkoutNotifier extends StateNotifier<ActiveWorkoutState?> {
   void _startElapsedTimer() {
     _elapsedTimer?.cancel();
     _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (state == null) return;
-      state = state!.copyWith(elapsedSeconds: state!.elapsedSeconds + 1);
+      final current = state;
+      if (current == null) return;
+      // Čas se počítá od kotvy, ne přičítáním sekund. Systém časovač
+      // v pozadí pozastaví, takže inkrementy by se ztrácely a hodinový
+      // trénink by se uložil jako pár minut.
+      final elapsed = DateTime.now().difference(_clockAnchor).inSeconds;
+      state = current.copyWith(elapsedSeconds: elapsed < 0 ? 0 : elapsed);
     });
   }
 
@@ -84,48 +108,93 @@ class ActiveWorkoutNotifier extends StateNotifier<ActiveWorkoutState?> {
     required int setIndex,
   }) async {
     if (state == null) return;
-    final exercises = [...state!.exercises];
-    final sets = [...exercises[exerciseIndex].sets];
-    final set = sets[setIndex];
+    final set = state!.exercises[exerciseIndex].sets[setIndex];
 
     if (set.isCompleted) {
-      sets[setIndex] = set.copyWith(isCompleted: false, isNewPr: false);
-    } else {
-      HapticFeedback.lightImpact();
-      sets[setIndex] = set.copyWith(isCompleted: true);
-
-      final user = _ref.read(currentUserProvider);
-      if (user != null) {
-        final repo = await _ref.read(workoutRepositoryProvider.future);
-        final pr = await repo.getPersonalRecord(
-          user.id,
-          exercises[exerciseIndex].exerciseId,
-        );
-        final checker = _ref.read(checkPersonalRecordProvider);
-        final loggedSet = LoggedSet(
-          id: set.id,
-          sessionId: state!.sessionId,
-          exerciseId: exercises[exerciseIndex].exerciseId,
-          exerciseName: exercises[exerciseIndex].exerciseName,
-          setNumber: set.setNumber,
-          reps: set.reps,
-          weight: set.weight,
-        );
-        if (checker(set: loggedSet, currentPr: pr)) {
-          sets[setIndex] = sets[setIndex].copyWith(isNewPr: true);
-          HapticFeedback.heavyImpact();
-          state = state!.copyWith(
-            newPrSetIds: {...state!.newPrSetIds, set.id},
-          );
-        }
-      }
-
-      _startRestTimer();
+      // Odškrtnutí zpět musí smazat i příznak rekordu, jinak souhrn
+      // tréninku hlásí PR za sérii, která nakonec nebyla dokončena.
+      _updateSet(
+        exerciseIndex,
+        setIndex,
+        (s) => s.copyWith(isCompleted: false, isNewPr: false),
+      );
+      state = state!.copyWith(
+        newPrSetIds: {...state!.newPrSetIds}..remove(set.id),
+      );
+      _saveDraft();
+      return;
     }
 
-    exercises[exerciseIndex] = exercises[exerciseIndex].copyWith(sets: sets);
-    state = state!.copyWith(exercises: exercises);
+    // Série se odškrtne hned. Dotaz na rekord jde na síť a nesmí tenhle
+    // zápis blokovat — offline by jinak klepnutí nedělalo vůbec nic.
+    HapticFeedback.lightImpact();
+    _updateSet(exerciseIndex, setIndex, (s) => s.copyWith(isCompleted: true));
+    _startRestTimer();
     _saveDraft();
+
+    await _markIfPersonalRecord(exerciseIndex, setIndex, set);
+  }
+
+  /// Přepíše jednu sérii vždy nad aktuálním stavem.
+  ///
+  /// Mutace přes kopii pořízenou před `await` by přepsala změny, které mezitím
+  /// stihl udělat uživatel nebo jiná odpověď ze serveru.
+  void _updateSet(
+    int exerciseIndex,
+    int setIndex,
+    ActiveSet Function(ActiveSet set) transform,
+  ) {
+    final current = state;
+    if (current == null) return;
+    if (exerciseIndex >= current.exercises.length) return;
+
+    final exercises = [...current.exercises];
+    final sets = [...exercises[exerciseIndex].sets];
+    if (setIndex >= sets.length) return;
+
+    sets[setIndex] = transform(sets[setIndex]);
+    exercises[exerciseIndex] = exercises[exerciseIndex].copyWith(sets: sets);
+    state = current.copyWith(exercises: exercises);
+  }
+
+  Future<void> _markIfPersonalRecord(
+    int exerciseIndex,
+    int setIndex,
+    ActiveSet set,
+  ) async {
+    final user = _ref.read(currentUserProvider);
+    final current = state;
+    if (user == null || current == null) return;
+    if (exerciseIndex >= current.exercises.length) return;
+
+    final exercise = current.exercises[exerciseIndex];
+    try {
+      final repo = await _ref.read(workoutRepositoryProvider.future);
+      final pr = await repo.getPersonalRecord(user.id, exercise.exerciseId);
+      final checker = _ref.read(checkPersonalRecordProvider);
+      final loggedSet = LoggedSet(
+        id: set.id,
+        sessionId: current.sessionId,
+        exerciseId: exercise.exerciseId,
+        exerciseName: exercise.exerciseName,
+        setNumber: set.setNumber,
+        reps: set.reps,
+        weight: set.weight,
+      );
+      if (!checker(set: loggedSet, currentPr: pr)) return;
+
+      _updateSet(exerciseIndex, setIndex, (s) => s.copyWith(isNewPr: true));
+      HapticFeedback.heavyImpact();
+      if (state != null) {
+        state = state!.copyWith(
+          newPrSetIds: {...state!.newPrSetIds, set.id},
+        );
+      }
+      _saveDraft();
+    } catch (e, st) {
+      // Bez sítě se rekord nezjistí. Série ale zůstává odškrtnutá.
+      developer.log('PR check failed', error: e, stackTrace: st);
+    }
   }
 
   void addSet(int exerciseIndex) {
@@ -144,7 +213,8 @@ class ActiveWorkoutNotifier extends StateNotifier<ActiveWorkoutState?> {
   }
 
   void nextExercise() {
-    if (state == null) return;
+    // clamp(0, -1) u rutiny bez cviků vyhodí ArgumentError.
+    if (state == null || state!.exercises.isEmpty) return;
     final next = (state!.currentExerciseIndex + 1).clamp(
       0,
       state!.exercises.length - 1,
@@ -205,14 +275,16 @@ class ActiveWorkoutNotifier extends StateNotifier<ActiveWorkoutState?> {
     );
   }
 
+  /// Spustí pauzu znovu od začátku.
+  ///
+  /// Dřív pauzu jen zrušila — odpočet zmizel a nešel znovu spustit.
   void resetRest() {
     if (state == null) return;
-    _restTimer?.cancel();
-    final duration = state!.restTimer.defaultDuration;
-    state = state!.copyWith(
-      restTimer: RestTimerState(defaultDuration: duration),
-    );
+    _startRestTimer();
   }
+
+  /// Uloží rozpracovaný trénink hned, ne až při dalším autosave.
+  Future<void> saveDraftNow() => _saveDraft();
 
   void skipRest() {
     _restTimer?.cancel();
@@ -223,6 +295,17 @@ class ActiveWorkoutNotifier extends StateNotifier<ActiveWorkoutState?> {
   }
 
   void startRestManually() => _startRestTimer();
+
+  /// Ukončí trénink a zastaví všechny časovače.
+  ///
+  /// Provider žije po celou dobu běhu aplikace, takže bez tohoto úklidu
+  /// by časovač uplynulého času i autosave tikaly dál i po dokončení.
+  void clear() {
+    _elapsedTimer?.cancel();
+    _restTimer?.cancel();
+    _autosaveTimer?.cancel();
+    state = null;
+  }
 
   @override
   void dispose() {

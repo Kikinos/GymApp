@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:gym_log/core/constants/app_strings.dart';
 import 'package:gym_log/domain/entities/routine.dart';
 import 'package:gym_log/presentation/screens/routines/widgets/routine_card.dart';
 
@@ -42,6 +41,7 @@ void main() {
     );
 
     expect(find.text('Leg Day'), findsOneWidget);
-    expect(find.textContaining('2 cviků'), findsOneWidget);
+    // Správné české skloňování je „2 cviky", ne „2 cviků".
+    expect(find.textContaining('2 cviky'), findsOneWidget);
   });
 }

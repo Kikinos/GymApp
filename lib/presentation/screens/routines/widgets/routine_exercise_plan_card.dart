@@ -11,12 +11,16 @@ import '../../../widgets/exercise_thumbnail.dart';
 class RoutineExercisePlanCard extends StatelessWidget {
   const RoutineExercisePlanCard({
     required this.exercise,
+    this.index,
     this.onRemove,
     this.onChanged,
     super.key,
   });
 
   final RoutineExercise exercise;
+
+  /// Pořadí v rutině (0 = první), kreslí se jako „01".
+  final int? index;
   final VoidCallback? onRemove;
   final ValueChanged<RoutineExercise>? onChanged;
 
@@ -59,27 +63,45 @@ class RoutineExercisePlanCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (exercise.exerciseGifUrl != null)
-                  ExerciseThumbnail(
-                    gifUrl: exercise.exerciseGifUrl!,
-                    width: 44,
-                    height: 44,
-                    borderRadius: BorderRadius.circular(10),
-                    iconSize: 22,
+                if (index != null) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text(
+                      (index! + 1).toString().padLeft(2, '0'),
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                            color: AppColors.readableAccent(isDark),
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.8,
+                          ),
+                    ),
                   ),
-                const SizedBox(width: 12),
+                  const SizedBox(width: 12),
+                ],
                 Expanded(
                   child: Text(
                     exercise.exerciseName,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontSize: 18,
+                          fontSize: 17,
                         ),
                   ),
                 ),
+                if (exercise.exerciseGifUrl != null) ...[
+                  const SizedBox(width: 12),
+                  ExerciseThumbnail(
+                    gifUrl: exercise.exerciseGifUrl!,
+                    width: 46,
+                    height: 46,
+                    animated: false,
+                    borderRadius: BorderRadius.circular(13),
+                    iconSize: 20,
+                  ),
+                ],
                 if (onRemove != null)
                   IconButton(
-                    icon: const Icon(Icons.close, size: 22),
+                    icon: const Icon(Icons.close, size: 20),
+                    tooltip: AppStrings.removeExercise,
                     onPressed: onRemove,
                   ),
               ],
@@ -208,7 +230,9 @@ class _SetTableRow extends StatelessWidget {
             child: Text(
               setLabel,
               style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    color: AppColors.primary,
+                    color: AppColors.readableAccent(
+                      Theme.of(context).brightness == Brightness.dark,
+                    ),
                     fontWeight: FontWeight.w700,
                   ),
             ),

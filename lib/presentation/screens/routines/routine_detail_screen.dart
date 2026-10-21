@@ -4,13 +4,13 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../widgets/error_view.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/theme/app_decorations.dart';
-import '../../../domain/entities/routine.dart';
-import '../../providers/active_workout_provider.dart';
 import '../../providers/dependency_providers.dart';
 import '../../providers/routine_provider.dart';
 import '../../widgets/section_header.dart';
+import '../../widgets/start_workout.dart';
 import 'widgets/routine_exercise_plan_card.dart';
 
 /// Routine detail — view plan and start workout.
@@ -18,19 +18,6 @@ class RoutineDetailScreen extends ConsumerWidget {
   const RoutineDetailScreen({required this.routineId, super.key});
 
   final String routineId;
-
-  Future<void> _startWorkout(BuildContext context, WidgetRef ref, Routine routine) async {
-    final user = ref.read(currentUserProvider);
-    if (user == null) return;
-
-    final startWorkout = await ref.read(startWorkoutProvider.future);
-    final state = await startWorkout(userId: user.id, routine: routine);
-
-    ref.read(activeWorkoutProvider.notifier).init(state);
-    if (context.mounted) {
-      context.push('/workout/${state.sessionId}');
-    }
-  }
 
   Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
     final confirmed = await showDialog<bool>(
@@ -74,7 +61,11 @@ class RoutineDetailScreen extends ConsumerWidget {
       ),
       body: routineAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('$e')),
+        error: (e, st) => ErrorView(
+          error: e,
+          stackTrace: st,
+          onRetry: () => ref.invalidate(routineByIdProvider(routineId)),
+        ),
         data: (routine) {
           if (routine == null) {
             return const Center(child: Text('Rutina nenalezena.'));
@@ -84,7 +75,7 @@ class RoutineDetailScreen extends ConsumerWidget {
             padding: const EdgeInsets.all(20),
             children: [
               FilledButton.icon(
-                onPressed: () => _startWorkout(context, ref, routine),
+                onPressed: () => startRoutineWorkout(context, ref, routine),
                 icon: const Icon(LucideIcons.play, size: 22),
                 label: const Text(
                   'Spustit rutinu',

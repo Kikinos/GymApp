@@ -66,8 +66,11 @@ class WorkoutSessionModel {
         'user_id': userId,
         'routine_id': routineId,
         'routine_name': routineName,
-        'started_at': startedAt.toIso8601String(),
-        if (finishedAt != null) 'finished_at': finishedAt!.toIso8601String(),
+        // Do timestamptz vždy v UTC — místní čas bez zóny by Postgres
+        // vyložil jako UTC a čas by byl posunutý o 1–2 hodiny.
+        'started_at': startedAt.toUtc().toIso8601String(),
+        if (finishedAt != null)
+          'finished_at': finishedAt!.toUtc().toIso8601String(),
         if (durationSeconds != null) 'duration_seconds': durationSeconds,
         if (notes != null) 'notes': notes,
       };
@@ -134,7 +137,7 @@ class LoggedSetModel {
         'reps': reps,
         if (weight != null) 'weight': weight,
         if (rpe != null) 'rpe': rpe,
-        if (loggedAt != null) 'logged_at': loggedAt!.toIso8601String(),
+        if (loggedAt != null) 'logged_at': loggedAt!.toUtc().toIso8601String(),
       };
 
   LoggedSet toEntity() => LoggedSet(

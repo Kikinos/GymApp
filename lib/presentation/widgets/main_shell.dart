@@ -6,11 +6,12 @@ import 'package:lucide_icons/lucide_icons.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_strings.dart';
 import '../../core/theme/app_decorations.dart';
+import '../../core/utils/duration_formatter.dart';
 import '../../domain/entities/routine.dart';
 import '../providers/active_workout_provider.dart';
-import '../providers/dependency_providers.dart';
 import '../providers/routine_provider.dart';
 import 'app_background.dart';
+import 'start_workout.dart';
 
 /// Main shell with bottom navigation and inline center workout action.
 class MainShell extends ConsumerWidget {
@@ -42,10 +43,16 @@ class MainShell extends ConsumerWidget {
           child,
         ],
       ),
-      bottomNavigationBar: _GymBottomBar(
-        currentIndex: index,
-        onDestinationSelected: (i) => context.go(_routes[i]),
-        onStartWorkout: () => _showStartWorkoutSheet(context, ref),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const _RunningWorkoutBar(),
+          _GymBottomBar(
+            currentIndex: index,
+            onDestinationSelected: (i) => context.go(_routes[i]),
+            onStartWorkout: () => _showStartWorkoutSheet(context, ref),
+          ),
+        ],
       ),
     );
   }
@@ -73,17 +80,96 @@ class MainShell extends ConsumerWidget {
     );
 
     if (selected == null || !context.mounted) return;
+    await startRoutineWorkout(context, ref, selected);
+  }
+}
 
-    final user = ref.read(currentUserProvider);
-    if (user == null) return;
+/// Lišta běžícího tréninku nad spodní navigací.
+///
+/// Bez ní se k tréninku po odchodu z jeho obrazovky nedalo vrátit.
+/// Otevře se klepnutím nebo přejetím nahoru.
+class _RunningWorkoutBar extends ConsumerWidget {
+  const _RunningWorkoutBar();
 
-    final startWorkout = await ref.read(startWorkoutProvider.future);
-    final state = await startWorkout(userId: user.id, routine: selected);
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final running = ref.watch(
+      activeWorkoutProvider.select(
+        (s) => s == null ? null : (id: s.sessionId, elapsed: s.elapsedSeconds),
+      ),
+    );
+    if (running == null) return const SizedBox.shrink();
 
-    ref.read(activeWorkoutProvider.notifier).init(state);
-    if (context.mounted) {
-      context.push('/workout/${state.sessionId}');
-    }
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final accent = AppColors.readableAccent(isDark);
+    final time = formatDurationHms(running.elapsed);
+    void open() => context.push('/workout/${running.id}');
+
+    return Semantics(
+      button: true,
+      label: '${AppStrings.workoutInProgress}, $time',
+      hint: AppStrings.openWorkout,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: open,
+        onVerticalDragEnd: (details) {
+          // Přejetí nahoru.
+          if ((details.primaryVelocity ?? 0) < -150) open();
+        },
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 9),
+          decoration: BoxDecoration(
+            color: isDark
+                ? AppColors.surfaceVariant
+                : AppColors.lightSurfaceVariant,
+            border: Border(
+              top: BorderSide(
+                color: isDark ? AppColors.outline : AppColors.lightOutline,
+              ),
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Úchyt naznačuje, že jde lištu vytáhnout nahoru.
+              Container(
+                width: 32,
+                height: 3,
+                decoration: BoxDecoration(
+                  color: isDark ? AppColors.outline : AppColors.lightOutline,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: accent,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    time,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontSize: 20,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -102,12 +188,19 @@ class _GymBottomBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return SafeArea(
-      top: false,
-      child: DecoratedBox(
-        decoration: AppDecorations.navBar(isDark),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.background : AppColors.lightSurface,
+        border: Border(
+          top: BorderSide(
+            color: isDark ? AppColors.outline : AppColors.lightOutline,
+          ),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
         child: SizedBox(
-          height: 80,
+          height: 72,
           child: Row(
             children: [
               _NavSlot(
@@ -158,48 +251,44 @@ class _NavSlot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final color = selected
-        ? AppColors.primary
-        : (Theme.of(context).brightness == Brightness.dark
-            ? AppColors.onBackground.withValues(alpha: 0.65)
-            : AppColors.lightOnSurface);
+        ? AppColors.readableAccent(isDark)
+        : (isDark ? AppColors.onSurface : AppColors.lightOnSurface);
 
     return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: selected
-                    ? AppColors.primary.withValues(alpha: 0.18)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(14),
+      child: Semantics(
+        selected: selected,
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: onTap,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 21, color: color),
+              const SizedBox(height: 5),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 10,
+                  height: 1,
+                  fontWeight: FontWeight.w600,
+                  color: color,
+                ),
               ),
-              child: Icon(icon, size: 20, color: color),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 10,
-                height: 1,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                color: color,
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
+/// Zvednuté limetkové tlačítko startu tréninku uprostřed lišty.
 class _CenterWorkoutSlot extends StatelessWidget {
   const _CenterWorkoutSlot({required this.onTap});
 
@@ -207,33 +296,46 @@ class _CenterWorkoutSlot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    // Záře se kreslí přes DecoratedBox, ne přes Ink — Ink ořezává svou
+    // dekoraci do obdélníku tlačítka a ze záře pak zbyl zelený čtverec.
     return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: AppDecorations.limeCircle(),
-              child: const Icon(
-                LucideIcons.play,
-                color: AppColors.onPrimary,
-                size: 22,
+      child: Center(
+        child: Tooltip(
+          message: AppStrings.startWorkout,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColors.primary,
+              boxShadow: [
+                BoxShadow(
+                  color: isDark
+                      ? AppColors.primary.withValues(alpha: 0.35)
+                      : const Color(0x24101410),
+                  blurRadius: isDark ? 18 : 10,
+                  offset: Offset(0, isDark ? 0 : 3),
+                ),
+              ],
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onTap,
+                child: const SizedBox.square(
+                  dimension: 52,
+                  child: Icon(
+                    LucideIcons.play,
+                    color: AppColors.onPrimary,
+                    size: 22,
+                    semanticLabel: AppStrings.startWorkout,
+                  ),
+                ),
               ),
             ),
-            const SizedBox(height: 2),
-            Text(
-              'Start',
-              style: TextStyle(
-                fontSize: 10,
-                height: 1,
-                fontWeight: FontWeight.w700,
-                color: AppColors.primary,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -275,7 +377,7 @@ class _RoutinePickerSheet extends StatelessWidget {
                 children: [
                   Container(
                     padding: const EdgeInsets.all(10),
-                    decoration: AppDecorations.limeCircle(),
+                    decoration: AppDecorations.limeCircle(isDark: isDark),
                     child: const Icon(
                       LucideIcons.dumbbell,
                       color: AppColors.onPrimary,
@@ -295,20 +397,21 @@ class _RoutinePickerSheet extends StatelessWidget {
               color: (isDark ? AppColors.outline : AppColors.lightOutline)
                   .withValues(alpha: 0.6),
             ),
-            ...routines.map(
-              (r) => ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: AppColors.primary.withValues(alpha: 0.15),
-                  child: const Icon(
-                    LucideIcons.list,
-                    size: 18,
-                    color: AppColors.primary,
-                  ),
+            ...routines.indexed.map(
+              (entry) => ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                leading: Text(
+                  (entry.$1 + 1).toString().padLeft(2, '0'),
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: AppColors.readableAccent(isDark),
+                        fontWeight: FontWeight.w700,
+                      ),
                 ),
-                title: Text(r.name),
-                subtitle: Text('${r.exercises.length} cviků'),
+                minLeadingWidth: 24,
+                title: Text(entry.$2.name),
+                subtitle: Text('${entry.$2.exercises.length} cviků'),
                 trailing: const Icon(LucideIcons.chevronRight, size: 18),
-                onTap: () => Navigator.pop(context, r),
+                onTap: () => Navigator.pop(context, entry.$2),
               ),
             ),
             const SizedBox(height: 8),

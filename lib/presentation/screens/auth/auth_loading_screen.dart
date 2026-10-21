@@ -41,10 +41,11 @@ class _AppTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Text(
       AppStrings.appName,
       style: Theme.of(context).textTheme.displayLarge?.copyWith(
-            color: AppColors.primary,
+            color: AppColors.readableAccent(isDark),
           ),
       textAlign: TextAlign.center,
     );

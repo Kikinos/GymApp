@@ -5,8 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shimmer/shimmer.dart';
 
+import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../providers/exercise_provider.dart';
+import '../../widgets/error_view.dart';
 import '../../widgets/exercise_filter_panel.dart';
 import '../../widgets/exercise_labels.dart';
 import '../../widgets/exercise_thumbnail.dart';
@@ -24,11 +26,13 @@ class _ExercisesScreenState extends ConsumerState<ExercisesScreen> {
   final _scrollController = ScrollController();
   Timer? _debounce;
 
-  static const _gridDelegate = SliverGridDelegateWithFixedCrossAxisCount(
-    crossAxisCount: 2,
-    childAspectRatio: 0.62,
-    crossAxisSpacing: 14,
-    mainAxisSpacing: 14,
+  // Šířka dlaždice je omezená, takže na desktopu a webu přibydou sloupce
+  // místo dvou obřích dlaždic přes celé okno.
+  static const _gridDelegate = SliverGridDelegateWithMaxCrossAxisExtent(
+    maxCrossAxisExtent: 220,
+    childAspectRatio: 0.72,
+    crossAxisSpacing: 12,
+    mainAxisSpacing: 12,
   );
 
   @override
@@ -88,7 +92,7 @@ class _ExercisesScreenState extends ConsumerState<ExercisesScreen> {
               style: Theme.of(context).textTheme.bodyLarge,
               decoration: const InputDecoration(
                 hintText: AppStrings.searchExercises,
-                prefixIcon: Icon(Icons.search, size: 26),
+                prefixIcon: Icon(Icons.search, size: 22),
                 contentPadding: EdgeInsets.symmetric(vertical: 16),
               ),
               onChanged: _onSearchChanged,
@@ -99,7 +103,14 @@ class _ExercisesScreenState extends ConsumerState<ExercisesScreen> {
             child: state.isLoading && state.exercises.isEmpty
                 ? _buildShimmerGrid()
                 : state.exercises.isEmpty
-                    ? const Center(child: Text('Žádné cviky nenalezeny.'))
+                    ? (state.error != null
+                        ? ErrorView(
+                            error: state.error,
+                            onRetry: () => ref
+                                .read(exerciseSearchProvider.notifier)
+                                .search(query: state.query),
+                          )
+                        : const Center(child: Text(AppStrings.noExercisesFound)))
                     : GridView.builder(
                         controller: _scrollController,
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -116,53 +127,59 @@ class _ExercisesScreenState extends ConsumerState<ExercisesScreen> {
                             );
                           }
                           final ex = state.exercises[index];
-                          return GestureDetector(
+                          final meta = [
+                            if (ex.targetMuscles.isNotEmpty)
+                              muscleLabel(ex.targetMuscles.first),
+                            if (ex.equipments.isNotEmpty) ex.equipments.first,
+                          ].join(' · ');
+                          return AppCard(
+                            padding: EdgeInsets.zero,
                             onTap: () => context.push('/exercises/${ex.id}'),
-                            child: Card(
-                              clipBehavior: Clip.antiAlias,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Expanded(
-                                    child: ExerciseThumbnail(
-                                      gifUrl: ex.gifUrl,
-                                      fit: BoxFit.cover,
-                                      iconSize: 52,
-                                    ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(
+                                  child: ExerciseThumbnail(
+                                    gifUrl: ex.gifUrl,
+                                    fit: BoxFit.cover,
+                                    iconSize: 44,
                                   ),
-                                  Padding(
-                                    padding: const EdgeInsets.all(12),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
+                                ),
+                                Padding(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(13, 11, 13, 13),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        ex.name,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleSmall
+                                            ?.copyWith(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                      if (meta.isNotEmpty) ...[
+                                        const SizedBox(height: 4),
                                         Text(
-                                          ex.name,
-                                          maxLines: 2,
+                                          meta,
+                                          maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: Theme.of(context)
                                               .textTheme
-                                              .titleSmall
-                                              ?.copyWith(fontSize: 15),
+                                              .bodySmall
+                                              ?.copyWith(fontSize: 11),
                                         ),
-                                        if (ex.targetMuscles.isNotEmpty)
-                                          Padding(
-                                            padding:
-                                                const EdgeInsets.only(top: 4),
-                                            child: Text(
-                                              muscleLabel(
-                                                ex.targetMuscles.first,
-                                              ),
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodySmall,
-                                            ),
-                                          ),
                                       ],
-                                    ),
+                                    ],
                                   ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
                           );
                         },
@@ -186,11 +203,22 @@ class _ExercisesScreenState extends ConsumerState<ExercisesScreen> {
       padding: const EdgeInsets.all(16),
       gridDelegate: _gridDelegate,
       itemCount: 4,
-      itemBuilder: (_, __) => Shimmer.fromColors(
-        baseColor: Colors.grey.shade800,
-        highlightColor: Colors.grey.shade600,
-        child: Card(child: Container()),
-      ),
+      itemBuilder: (context, __) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        // Barvy podle režimu — dřív byly natvrdo tmavé i ve světlém motivu.
+        return Shimmer.fromColors(
+          baseColor: isDark
+              ? AppColors.surfaceVariant
+              : AppColors.lightSurfaceVariant,
+          highlightColor: isDark ? AppColors.outline : AppColors.lightSurface,
+          child: Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+            ),
+          ),
+        );
+      },
     );
   }
 }

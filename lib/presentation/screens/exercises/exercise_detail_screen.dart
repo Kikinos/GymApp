@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_strings.dart';
+import '../../widgets/error_view.dart';
 import '../../../domain/entities/routine.dart';
 import '../../providers/dependency_providers.dart';
 import '../../providers/exercise_provider.dart';
@@ -66,7 +67,11 @@ class ExerciseDetailScreen extends ConsumerWidget {
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('$e')),
+        error: (e, st) => ErrorView(
+          error: e,
+          stackTrace: st,
+          onRetry: () => ref.invalidate(exerciseDetailProvider(exerciseId)),
+        ),
       ),
     );
   }

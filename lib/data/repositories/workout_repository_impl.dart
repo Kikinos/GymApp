@@ -67,10 +67,15 @@ class WorkoutRepositoryImpl implements WorkoutRepository {
       notes: session.notes,
     );
 
+    // Každá zalogovaná série dostane vlastní nové ID.
+    //
+    // ID z běžícího tréninku pochází z plánu rutiny a je napříč tréninky
+    // stejné — kdyby se použilo, druhý trénink té samé rutiny by skončil
+    // na duplicitním primárním klíči v logged_sets a neuložil by se.
     final setModels = sets
         .map((s) => LoggedSetModel.fromEntity(
               s.copyWith(
-                id: s.id.contains('-') ? s.id : _uuid.v4(),
+                id: _uuid.v4(),
                 sessionId: session.id,
               ),
             ))

@@ -170,23 +170,31 @@ class _Placeholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    // Šrafovaná plocha jako v návrhu místo limetkového gradientu.
+    final stripeA =
+        isDark ? AppColors.surfaceVariant : const Color(0xFFE8EDE0);
+    final stripeB = isDark ? AppColors.surface : const Color(0xFFF7F9F3);
+
     return Container(
       width: width,
       height: height,
       decoration: BoxDecoration(
         borderRadius: borderRadius,
+        color: stripeB,
         gradient: LinearGradient(
-          colors: [
-            AppColors.primary.withValues(alpha: 0.15),
-            AppColors.accent.withValues(alpha: 0.1),
-          ],
+          begin: Alignment.topLeft,
+          end: const Alignment(-0.9, -0.9),
+          colors: [stripeA, stripeA, stripeB, stripeB],
+          stops: const [0, 0.5, 0.5, 1],
+          tileMode: TileMode.repeated,
         ),
       ),
       child: Center(
         child: Icon(
           LucideIcons.dumbbell,
           size: iconSize,
-          color: AppColors.primary.withValues(alpha: 0.7),
+          color: isDark ? AppColors.dim : AppColors.lightDim,
         ),
       ),
     );

@@ -21,6 +21,7 @@ class NotificationService {
     if (_initialized || kIsWeb) return;
 
     tz_data.initializeTimeZones();
+    tz.setLocalLocation(_resolveLocalLocation());
 
     const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
     const iosSettings = DarwinInitializationSettings(
@@ -56,6 +57,28 @@ class NotificationService {
     await android?.createNotificationChannel(reminderChannel);
 
     _initialized = true;
+  }
+
+  /// Najde časovou zónu zařízení.
+  ///
+  /// Balíček `timezone` sám zónu systému nezná — bez tohoto kroku zůstane
+  /// `tz.local` nastavené na UTC a ranní připomínka by v Česku zazvonila
+  /// o jednu až dvě hodiny později. Zónu odvozujeme z aktuálního posunu;
+  /// Praha má přednost, protože je aplikace česká.
+  tz.Location _resolveLocalLocation() {
+    final now = DateTime.now();
+    final offset = now.timeZoneOffset;
+    final prague = tz.getLocation('Europe/Prague');
+
+    if (tz.TZDateTime.from(now, prague).timeZoneOffset == offset) {
+      return prague;
+    }
+    for (final location in tz.timeZoneDatabase.locations.values) {
+      if (tz.TZDateTime.from(now, location).timeZoneOffset == offset) {
+        return location;
+      }
+    }
+    return prague;
   }
 
   Future<bool> requestPermissions() async {

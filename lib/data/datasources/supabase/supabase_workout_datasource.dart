@@ -23,7 +23,7 @@ class SupabaseWorkoutDataSource {
     required List<LoggedSetModel> sets,
   }) async {
     final updateData = {
-      'finished_at': session.finishedAt?.toIso8601String(),
+      'finished_at': session.finishedAt?.toUtc().toIso8601String(),
       'duration_seconds': session.durationSeconds,
       'notes': session.notes,
     };
@@ -97,12 +97,13 @@ class SupabaseWorkoutDataSource {
     final weekStart = now.subtract(Duration(days: now.weekday - 1));
     final startOfWeek = DateTime(weekStart.year, weekStart.month, weekStart.day);
 
+    // logged_sets(count) doplní počet sérií, jinak by setCount byl vždy 0.
     final data = await _client
         .from('workout_sessions')
-        .select()
+        .select('*, logged_sets(count)')
         .eq('user_id', userId)
         .not('finished_at', 'is', null)
-        .gte('started_at', startOfWeek.toIso8601String());
+        .gte('started_at', startOfWeek.toUtc().toIso8601String());
 
     return (data as List<dynamic>)
         .map((e) => WorkoutSessionModel.fromJson(e as Map<String, dynamic>))

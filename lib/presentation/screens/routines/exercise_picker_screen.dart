@@ -9,6 +9,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../domain/entities/exercise.dart';
 import '../../providers/exercise_provider.dart';
+import '../../widgets/error_view.dart';
 import '../../widgets/exercise_filter_panel.dart';
 import '../../widgets/exercise_labels.dart';
 import '../../widgets/exercise_thumbnail.dart';
@@ -89,7 +90,14 @@ class _ExercisePickerScreenState extends ConsumerState<ExercisePickerScreen> {
             child: state.isLoading && state.exercises.isEmpty
                 ? const Center(child: CircularProgressIndicator())
                 : state.exercises.isEmpty
-                    ? const Center(child: Text('Žádné cviky nenalezeny.'))
+                    ? (state.error != null
+                        ? ErrorView(
+                            error: state.error,
+                            onRetry: () => ref
+                                .read(exerciseSearchProvider.notifier)
+                                .search(query: state.query),
+                          )
+                        : const Center(child: Text(AppStrings.noExercisesFound)))
                     : ListView.separated(
                         controller: _scrollController,
                         padding: const EdgeInsets.all(16),
@@ -172,15 +180,18 @@ class _ExercisePickTile extends StatelessWidget {
                           padding: const EdgeInsets.only(top: 4),
                           child: Text(
                             muscleLabel(exercise.targetMuscles.first),
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                  color: AppColors.accent,
-                                ),
+                            style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ),
                     ],
                   ),
                 ),
-                const Icon(LucideIcons.plus, color: AppColors.primary),
+                Icon(
+                  LucideIcons.plus,
+                  color: AppColors.readableAccent(
+                    Theme.of(context).brightness == Brightness.dark,
+                  ),
+                ),
               ],
             ),
           ),

@@ -37,6 +37,18 @@ final personalRecordsProvider =
   return repo.getPersonalRecords(user.id, limit: 10);
 });
 
+/// Celkový počet osobních rekordů.
+///
+/// [personalRecordsProvider] načítá jen 10 posledních, takže jeho délka
+/// není skutečný počet.
+final personalRecordCountProvider = FutureProvider<int>((ref) async {
+  final user = ref.watch(currentUserProvider);
+  if (user == null) return 0;
+  final repo = await ref.watch(workoutRepositoryProvider.future);
+  final records = await repo.getPersonalRecords(user.id);
+  return records.length;
+});
+
 /// Session detail provider.
 final sessionDetailProvider =
     FutureProvider.family<WorkoutSession?, String>((ref, id) async {

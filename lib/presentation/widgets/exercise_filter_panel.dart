@@ -34,7 +34,9 @@ class ExerciseFilterPanel extends ConsumerWidget {
               Text(
                 'Svalová skupina',
                 style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: AppColors.primary,
+                      color: AppColors.readableAccent(
+                        Theme.of(context).brightness == Brightness.dark,
+                      ),
                     ),
               ),
               const SizedBox(height: 2),

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/constants/app_strings.dart';
+import '../../widgets/error_view.dart';
 import '../../../core/utils/duration_formatter.dart';
 import '../../../core/utils/weight_formatter.dart';
 import '../../providers/history_provider.dart';
@@ -55,13 +56,13 @@ class SessionDetailScreen extends ConsumerWidget {
                   );
                 },
                 loading: () => const CircularProgressIndicator(),
-                error: (e, _) => Text('$e'),
+                error: (e, st) => ErrorView(error: e, stackTrace: st, compact: true),
               ),
             ],
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('$e')),
+        error: (e, st) => ErrorView(error: e, stackTrace: st),
       ),
     );
   }

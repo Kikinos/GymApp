@@ -1,5 +1,8 @@
+import 'dart:developer' as developer;
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/errors/auth_error_messages.dart';
 import '../../../core/errors/failures.dart';
 import '../../models/profile_model.dart';
 
@@ -13,34 +16,58 @@ class SupabaseAuthDataSource {
   Stream<AuthState> get authStateChanges => _client.auth.onAuthStateChange;
   User? get currentUser => _client.auth.currentUser;
 
+  /// Spustí [action] a technické chyby převede na [Failure] s českou hláškou.
+  ///
+  /// Supabase balí i výpadky sítě do `AuthException`, takže se nestačí
+  /// spolehnout na typ výjimky — rozhoduje se podle textu.
+  Future<T> _guard<T>(String operation, Future<T> Function() action) async {
+    try {
+      return await action();
+    } on AuthException catch (e, st) {
+      developer.log('$operation failed', error: e, stackTrace: st);
+      final message = czechAuthMessage(
+        e.message,
+        statusCode: int.tryParse(e.statusCode ?? ''),
+      );
+      throw isNetworkErrorMessage(e.message)
+          ? OfflineFailure(message)
+          : AuthFailure(message);
+    } on Failure {
+      rethrow;
+    } catch (e, st) {
+      developer.log('$operation failed', error: e, stackTrace: st);
+      final raw = e.toString();
+      throw isNetworkErrorMessage(raw)
+          ? OfflineFailure(czechAuthMessage(raw))
+          : AuthFailure(czechAuthMessage(raw));
+    }
+  }
+
   Future<void> signInWithEmail({
     required String email,
     required String password,
   }) async {
-    try {
-      await _client.auth.signInWithPassword(email: email, password: password);
-    } on AuthException catch (e) {
-      throw AuthFailure(e.message);
-    }
+    await _guard(
+      'signInWithEmail',
+      () => _client.auth.signInWithPassword(email: email, password: password),
+    );
   }
 
   Future<AuthResponse> signUpWithEmail({
     required String email,
     required String password,
   }) async {
-    try {
-      return await _client.auth.signUp(email: email, password: password);
-    } on AuthException catch (e) {
-      throw AuthFailure(e.message);
-    }
+    return _guard(
+      'signUpWithEmail',
+      () => _client.auth.signUp(email: email, password: password),
+    );
   }
 
   Future<void> signInWithMagicLink({required String email}) async {
-    try {
-      await _client.auth.signInWithOtp(email: email);
-    } on AuthException catch (e) {
-      throw AuthFailure(e.message);
-    }
+    await _guard(
+      'signInWithMagicLink',
+      () => _client.auth.signInWithOtp(email: email),
+    );
   }
 
   Future<void> signOut() async {
