@@ -547,21 +547,30 @@ class _RecordsGrid extends StatelessWidget {
                         style: theme.textTheme.bodySmall,
                       ),
                       const SizedBox(height: 5),
-                      Text.rich(
-                        TextSpan(
-                          text: pr.maxWeight != null
-                              ? formatWeight(pr.maxWeight, useLbs: useLbs)
-                              : '${pr.maxReps ?? 0} opak.',
-                          children: [
-                            TextSpan(
-                              text: ' ▲',
-                              style: TextStyle(color: accent, fontSize: 14),
-                            ),
-                          ],
-                        ),
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontSize: 20,
-                          letterSpacing: -0.4,
+                      // Rekord je jedna série, takže váha a opakování
+                      // patří k sobě (např. „100 kg × 5"). Delší text
+                      // se v úzké kartě zmenší, místo aby se zalomil.
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text.rich(
+                          TextSpan(
+                            text: pr.weight != null
+                                ? '${formatWeight(pr.weight, useLbs: useLbs)}'
+                                    ' × ${pr.reps ?? 1}'
+                                : '${pr.reps ?? 0} opak.',
+                            children: [
+                              TextSpan(
+                                text: ' ▲',
+                                style: TextStyle(color: accent, fontSize: 14),
+                              ),
+                            ],
+                          ),
+                          maxLines: 1,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontSize: 20,
+                            letterSpacing: -0.4,
+                          ),
                         ),
                       ),
                     ],

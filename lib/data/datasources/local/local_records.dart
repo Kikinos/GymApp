@@ -43,7 +43,6 @@ class LocalRoutineRecord {
     required this.createdAt,
     required this.updatedAt,
     required this.exercisesJson,
-    this.description,
     this.pendingSync = false,
     this.isDeleted = false,
   });
@@ -51,7 +50,6 @@ class LocalRoutineRecord {
   final String routineId;
   final String userId;
   final String name;
-  final String? description;
   final DateTime createdAt;
   final DateTime updatedAt;
   final String exercisesJson;

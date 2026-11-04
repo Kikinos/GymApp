@@ -16,9 +16,5 @@ abstract class AuthRepository {
     required String password,
     required bool staySignedIn,
   });
-  Future<void> signInWithMagicLink({
-    required String email,
-    required bool staySignedIn,
-  });
   Future<void> signOut();
 }

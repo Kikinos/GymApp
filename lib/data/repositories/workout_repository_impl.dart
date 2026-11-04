@@ -34,21 +34,16 @@ class WorkoutRepositoryImpl implements WorkoutRepository {
     required String routineName,
     required List<ActiveExercise> exercises,
   }) async {
-    final sessionId = _uuid.v4();
-    final model = WorkoutSessionModel(
-      id: sessionId,
+    // Session vzniká jen lokálně. Na server se zapíše až při dokončení
+    // (RPC finish_workout ji založí), takže start funguje i offline
+    // a zahozené tréninky nenechávají v databázi rozpracované řádky.
+    return WorkoutSession(
+      id: _uuid.v4(),
       userId: userId,
       routineId: routineId,
       routineName: routineName,
       startedAt: DateTime.now(),
     );
-
-    try {
-      final created = await _remote.createSession(model);
-      return created.toEntity();
-    } catch (_) {
-      return model.toEntity();
-    }
   }
 
   @override
@@ -173,23 +168,26 @@ class WorkoutRepositoryImpl implements WorkoutRepository {
           'defaultDuration': state.restTimer.defaultDuration,
         },
         'newPrSetIds': state.newPrSetIds.toList(),
-        'exercises': state.exercises.map((e) => {
-              'exerciseId': e.exerciseId,
-              'exerciseName': e.exerciseName,
-              'exerciseGifUrl': e.exerciseGifUrl,
-              'isExpanded': e.isExpanded,
-              'sets': e.sets
-                  .map((s) => {
-                        'id': s.id,
-                        'setNumber': s.setNumber,
-                        'reps': s.reps,
-                        'weight': s.weight,
-                        'isCompleted': s.isCompleted,
-                        'previousBest': s.previousBest,
-                        'isNewPr': s.isNewPr,
-                      })
-                  .toList(),
-            }).toList(),
+        'exercises': state.exercises
+            .map((e) => {
+                  'exerciseId': e.exerciseId,
+                  'exerciseName': e.exerciseName,
+                  'exerciseGifUrl': e.exerciseGifUrl,
+                  'isExpanded': e.isExpanded,
+                  'sets': e.sets
+                      .map((s) => {
+                            'id': s.id,
+                            'setNumber': s.setNumber,
+                            'reps': s.reps,
+                            'weight': s.weight,
+                            'isCompleted': s.isCompleted,
+                            'completedAt': s.completedAt?.toIso8601String(),
+                            'previousBest': s.previousBest,
+                            'isNewPr': s.isNewPr,
+                          })
+                      .toList(),
+                })
+            .toList(),
       },
     });
   }
@@ -200,31 +198,31 @@ class WorkoutRepositoryImpl implements WorkoutRepository {
       final stateData = data['state'] as Map<String, dynamic>;
       final restData = stateData['restTimer'] as Map<String, dynamic>? ?? {};
 
-      final exercises = (stateData['exercises'] as List<dynamic>? ?? [])
-          .map((e) {
-            final ex = e as Map<String, dynamic>;
-            return ActiveExercise(
-              exerciseId: ex['exerciseId'] as String,
-              exerciseName: ex['exerciseName'] as String,
-              exerciseGifUrl: ex['exerciseGifUrl'] as String?,
-              isExpanded: ex['isExpanded'] as bool? ?? true,
-              sets: (ex['sets'] as List<dynamic>? ?? [])
-                  .map((s) {
-                    final set = s as Map<String, dynamic>;
-                    return ActiveSet(
-                      id: set['id'] as String,
-                      setNumber: set['setNumber'] as int,
-                      reps: set['reps'] as int,
-                      weight: (set['weight'] as num?)?.toDouble(),
-                      isCompleted: set['isCompleted'] as bool? ?? false,
-                      previousBest: set['previousBest'] as String?,
-                      isNewPr: set['isNewPr'] as bool? ?? false,
-                    );
-                  })
-                  .toList(),
+      final exercises =
+          (stateData['exercises'] as List<dynamic>? ?? []).map((e) {
+        final ex = e as Map<String, dynamic>;
+        return ActiveExercise(
+          exerciseId: ex['exerciseId'] as String,
+          exerciseName: ex['exerciseName'] as String,
+          exerciseGifUrl: ex['exerciseGifUrl'] as String?,
+          isExpanded: ex['isExpanded'] as bool? ?? true,
+          sets: (ex['sets'] as List<dynamic>? ?? []).map((s) {
+            final set = s as Map<String, dynamic>;
+            return ActiveSet(
+              id: set['id'] as String,
+              setNumber: set['setNumber'] as int,
+              reps: set['reps'] as int,
+              weight: (set['weight'] as num?)?.toDouble(),
+              isCompleted: set['isCompleted'] as bool? ?? false,
+              completedAt: DateTime.tryParse(
+                set['completedAt'] as String? ?? '',
+              ),
+              previousBest: set['previousBest'] as String?,
+              isNewPr: set['isNewPr'] as bool? ?? false,
             );
-          })
-          .toList();
+          }).toList(),
+        );
+      }).toList();
 
       final state = ActiveWorkoutState(
         sessionId: stateData['sessionId'] as String,

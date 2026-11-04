@@ -226,7 +226,6 @@ class IsarLocalDataSource {
       ..routineId = entity.routineId
       ..userId = entity.userId
       ..name = entity.name
-      ..description = entity.description
       ..createdAt = entity.createdAt
       ..updatedAt = entity.updatedAt
       ..exercisesJson = entity.exercisesJson
@@ -239,7 +238,6 @@ class IsarLocalDataSource {
       routineId: entity.routineId,
       userId: entity.userId,
       name: entity.name,
-      description: entity.description,
       createdAt: entity.createdAt,
       updatedAt: entity.updatedAt,
       exercisesJson: entity.exercisesJson,

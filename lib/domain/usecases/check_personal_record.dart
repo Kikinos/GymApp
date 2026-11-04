@@ -1,8 +1,11 @@
-import '../entities/active_workout.dart';
+import '../../core/utils/one_rep_max.dart';
 import '../entities/workout_session.dart';
-import '../repositories/workout_repository.dart';
 
-/// Checks if a completed set beats the current personal record.
+/// Rozhodne, zda dokončená série překonává osobní rekord.
+///
+/// Porovnává odhad 1RM — 100 kg × 10 je lepší výkon než 120 kg × 3,
+/// i když je váha nižší. Pravidla odpovídají databázové funkci
+/// `refresh_personal_records`.
 class CheckPersonalRecord {
   const CheckPersonalRecord();
 
@@ -10,15 +13,15 @@ class CheckPersonalRecord {
     required LoggedSet set,
     PersonalRecord? currentPr,
   }) {
-    if (currentPr == null) return set.weight != null || set.reps > 0;
+    if (set.reps <= 0) return false;
+    if (currentPr == null) return true;
 
-    final setWeight = set.weight ?? 0;
-    final prWeight = currentPr.maxWeight ?? 0;
+    final setE1rm = estimatedOneRepMax(set.weight, set.reps);
+    final prE1rm = currentPr.estimated1rm;
 
-    if (setWeight > prWeight) return true;
-    if (setWeight == prWeight && set.reps > (currentPr.maxReps ?? 0)) {
-      return true;
-    }
-    return false;
+    if (setE1rm != null) return prE1rm == null || setE1rm > prE1rm;
+    // Série bez váhy překoná jen rekord, který je taky bez váhy.
+    if (prE1rm != null) return false;
+    return set.reps > (currentPr.reps ?? 0);
   }
 }

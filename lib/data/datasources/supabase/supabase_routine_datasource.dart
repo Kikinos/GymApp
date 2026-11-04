@@ -9,10 +9,14 @@ class SupabaseRoutineDataSource {
 
   final SupabaseClient _client;
 
+  /// Rutina i s cviky a jejich plánovanými sériemi (vnořený select přes
+  /// cizí klíče routine_exercises → routine_exercise_sets).
+  static const _select = '*, routine_exercises(*, routine_exercise_sets(*))';
+
   Future<List<RoutineModel>> getRoutines(String userId) async {
     final data = await _client
         .from('routines')
-        .select('*, routine_exercises(*)')
+        .select(_select)
         .eq('user_id', userId)
         .order('updated_at', ascending: false);
 
@@ -24,65 +28,34 @@ class SupabaseRoutineDataSource {
   Future<RoutineModel?> getRoutineById(String id) async {
     final data = await _client
         .from('routines')
-        .select('*, routine_exercises(*)')
+        .select(_select)
         .eq('id', id)
         .maybeSingle();
     if (data == null) return null;
     return RoutineModel.fromJson(data);
   }
 
-  Future<RoutineModel> createRoutine(RoutineModel routine) async {
-    final routineData = routine.toJson()
-      ..remove('routine_exercises');
+  /// Založí nebo přepíše rutinu i s cviky a sériemi v jedné transakci.
+  ///
+  /// Dřív šlo o UPDATE + DELETE + INSERT zvlášť — při výpadku sítě mezi
+  /// nimi zůstala na serveru rutina bez cviků. RPC `save_routine` uloží
+  /// buď všechno, nebo nic. Série cviku se posílají jako pole `sets`,
+  /// funkce je rozepíše do tabulky `routine_exercise_sets`.
+  Future<RoutineModel> saveRoutine(RoutineModel routine) async {
+    await _client.rpc<dynamic>(
+      'save_routine',
+      params: {
+        'p_routine': {
+          'id': routine.id,
+          'name': routine.name,
+          'created_at': routine.createdAt.toUtc().toIso8601String(),
+        },
+        'p_exercises': routine.exercises.map((e) => e.toJson()).toList(),
+      },
+    );
 
-    final inserted = await _client
-        .from('routines')
-        .insert(routineData)
-        .select()
-        .single();
-
-    final routineId = inserted['id'] as String;
-    if (routine.exercises.isNotEmpty) {
-      final exercises = routine.exercises
-          .map((e) => e.toJson()..['routine_id'] = routineId)
-          .toList();
-      try {
-        await _client.from('routine_exercises').insert(exercises);
-      } catch (e) {
-        await _client.from('routines').delete().eq('id', routineId);
-        rethrow;
-      }
-    }
-
-    final created = await getRoutineById(routineId);
-    if (created == null) return routine;
-    return created;
-  }
-
-  Future<RoutineModel> updateRoutine(RoutineModel routine) async {
-    final routineData = routine.toJson()
-      ..remove('routine_exercises');
-
-    await _client
-        .from('routines')
-        .update(routineData)
-        .eq('id', routine.id);
-
-    await _client
-        .from('routine_exercises')
-        .delete()
-        .eq('routine_id', routine.id);
-
-    if (routine.exercises.isNotEmpty) {
-      final exercises = routine.exercises
-          .map((e) => e.toJson()..['routine_id'] = routine.id)
-          .toList();
-      await _client.from('routine_exercises').insert(exercises);
-    }
-
-    final updated = await getRoutineById(routine.id);
-    if (updated == null) return routine;
-    return updated;
+    final saved = await getRoutineById(routine.id);
+    return saved ?? routine;
   }
 
   Future<void> deleteRoutine(String id) async {

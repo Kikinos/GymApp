@@ -42,7 +42,6 @@ class LocalRoutineEntity {
 
   late String userId;
   late String name;
-  String? description;
   late DateTime createdAt;
   late DateTime updatedAt;
   late String exercisesJson;

@@ -30,10 +30,18 @@ class SessionDetailScreen extends ConsumerWidget {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Text(s.routineName, style: Theme.of(context).textTheme.titleLarge),
+              Text(s.routineName,
+                  style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 8),
               Text(DateFormat('d. M. yyyy HH:mm').format(s.startedAt)),
               Text('Délka: ${formatDurationShort(s.durationSeconds ?? 0)}'),
+              if (s.notes != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  s.notes!,
+                  style: const TextStyle(fontStyle: FontStyle.italic),
+                ),
+              ],
               const SizedBox(height: 24),
               sets.when(
                 data: (loggedSets) {
@@ -56,7 +64,8 @@ class SessionDetailScreen extends ConsumerWidget {
                   );
                 },
                 loading: () => const CircularProgressIndicator(),
-                error: (e, st) => ErrorView(error: e, stackTrace: st, compact: true),
+                error: (e, st) =>
+                    ErrorView(error: e, stackTrace: st, compact: true),
               ),
             ],
           );

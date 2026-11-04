@@ -104,13 +104,14 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
     final state = ref.read(activeWorkoutProvider);
     if (state == null) return;
 
-    final confirmed = await showModalBottomSheet<bool>(
+    // null = uživatel se vrátil k tréninku, jinak poznámka (i prázdná).
+    final notes = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       builder: (_) => WorkoutSummarySheet(state: state),
     );
 
-    if (confirmed != true || !mounted) return;
+    if (notes == null || !mounted) return;
 
     final user = ref.read(currentUserProvider);
     if (user == null) {
@@ -121,7 +122,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
     setState(() => _isFinishing = true);
     try {
       final finish = await ref.read(finishWorkoutProvider.future);
-      await finish(state: state, userId: user.id);
+      await finish(state: state, userId: user.id, notes: notes);
     } catch (e, st) {
       developer.log('finishWorkout failed', error: e, stackTrace: st);
       // Trénink zůstává v paměti i v draftu, takže o něj uživatel nepřijde.

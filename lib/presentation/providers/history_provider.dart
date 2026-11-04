@@ -1,11 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../domain/entities/exercise.dart';
 import '../../domain/entities/workout_session.dart';
 import 'dependency_providers.dart';
+import 'settings_provider.dart';
 
 /// Workout history provider.
-final workoutHistoryProvider = FutureProvider<List<WorkoutSession>>((ref) async {
+final workoutHistoryProvider =
+    FutureProvider<List<WorkoutSession>>((ref) async {
   final user = ref.watch(currentUserProvider);
   if (user == null) return [];
   final repo = await ref.watch(workoutRepositoryProvider.future);
@@ -21,7 +22,8 @@ final lastWorkoutProvider = FutureProvider<WorkoutSession?>((ref) async {
 });
 
 /// Workouts this week provider.
-final workoutsThisWeekProvider = FutureProvider<List<WorkoutSession>>((ref) async {
+final workoutsThisWeekProvider =
+    FutureProvider<List<WorkoutSession>>((ref) async {
   final user = ref.watch(currentUserProvider);
   if (user == null) return [];
   final repo = await ref.watch(workoutRepositoryProvider.future);
@@ -40,13 +42,10 @@ final personalRecordsProvider =
 /// Celkový počet osobních rekordů.
 ///
 /// [personalRecordsProvider] načítá jen 10 posledních, takže jeho délka
-/// není skutečný počet.
+/// není skutečný počet. Počet spočítá databáze spolu se statistikami.
 final personalRecordCountProvider = FutureProvider<int>((ref) async {
-  final user = ref.watch(currentUserProvider);
-  if (user == null) return 0;
-  final repo = await ref.watch(workoutRepositoryProvider.future);
-  final records = await repo.getPersonalRecords(user.id);
-  return records.length;
+  final stats = await ref.watch(profileStatsProvider.future);
+  return stats.personalRecordCount;
 });
 
 /// Session detail provider.

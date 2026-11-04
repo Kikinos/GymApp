@@ -63,13 +63,6 @@ class SupabaseAuthDataSource {
     );
   }
 
-  Future<void> signInWithMagicLink({required String email}) async {
-    await _guard(
-      'signInWithMagicLink',
-      () => _client.auth.signInWithOtp(email: email),
-    );
-  }
-
   Future<void> signOut() async {
     await _client.auth.signOut();
   }
@@ -83,70 +76,63 @@ class SupabaseProfileDataSource {
   final SupabaseClient _client;
 
   Future<ProfileModel?> getProfile(String userId) async {
-    final data = await _client
-        .from('profiles')
-        .select()
-        .eq('id', userId)
-        .maybeSingle();
+    final data =
+        await _client.from('profiles').select().eq('id', userId).maybeSingle();
     if (data == null) return null;
     return ProfileModel.fromJson(data);
   }
 
+  /// Nastaví uživatelské jméno.
+  ///
+  /// Obsazenost se předem nezjišťuje — hlídá ji unikátní index
+  /// `profiles_username_lower_key` (bez ohledu na velikost písmen).
+  /// Obsazené jméno databáze odmítne chybou 23505, která se tu převede
+  /// na [ValidationFailure] s hláškou pro uživatele. Kontrola a uložení
+  /// jsou tak jeden krok a dva souběžní uživatelé nedostanou stejné jméno.
   Future<ProfileModel> updateUsername({
     required String userId,
     required String username,
   }) async {
-    final existing = await getProfile(userId);
+    try {
+      final existing = await getProfile(userId);
 
-    if (existing == null) {
+      if (existing == null) {
+        final data = await _client
+            .from('profiles')
+            .insert({'id': userId, 'username': username})
+            .select()
+            .single();
+        return ProfileModel.fromJson(data);
+      }
+
       final data = await _client
           .from('profiles')
-          .insert({'id': userId, 'username': username})
+          .update({'username': username})
+          .eq('id', userId)
           .select()
           .single();
       return ProfileModel.fromJson(data);
+    } on PostgrestException catch (e) {
+      if (isUsernameTakenError(e.code, e.message)) {
+        throw const ValidationFailure(usernameTakenMessage);
+      }
+      rethrow;
     }
-
-    final data = await _client
-        .from('profiles')
-        .update({'username': username})
-        .eq('id', userId)
-        .select()
-        .single();
-    return ProfileModel.fromJson(data);
   }
 
-  Future<bool> isUsernameAvailable(
-    String username, {
-    required String userId,
-  }) async {
-    final result = await _client.rpc<bool>(
-      'is_username_available',
-      params: {
-        'check_username': username,
-        'for_user_id': userId,
-      },
-    );
-    return result ?? false;
-  }
+  static const usernameTakenMessage = 'Toto jméno je již obsazeno.';
 
-  Future<Map<String, dynamic>> getProfileStats(String userId) async {
-    final sessions = await _client
-        .from('workout_sessions')
-        .select('duration_seconds')
-        .eq('user_id', userId)
-        .not('finished_at', 'is', null);
+  /// Porušení unikátnosti právě u jména — ne třeba primárního klíče.
+  static bool isUsernameTakenError(String? code, String message) =>
+      code == '23505' && message.contains('username');
 
-    final list = sessions as List<dynamic>;
-    var totalDuration = 0;
-
-    for (final s in list) {
-      totalDuration += (s['duration_seconds'] as int?) ?? 0;
-    }
-
-    return {
-      'totalWorkouts': list.length,
-      'totalDurationSeconds': totalDuration,
-    };
+  /// Souhrnné statistiky přihlášeného uživatele.
+  ///
+  /// Sčítá je databáze (RPC `get_profile_stats`) — dřív se kvůli součtu
+  /// stahovaly všechny tréninky a kvůli počtu všechny rekordy.
+  Future<Map<String, dynamic>> getProfileStats() async {
+    final rows = await _client.rpc<List<dynamic>>('get_profile_stats');
+    if (rows.isEmpty) return const {};
+    return rows.first as Map<String, dynamic>;
   }
 }

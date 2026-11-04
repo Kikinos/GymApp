@@ -9,38 +9,21 @@ class SupabaseWorkoutDataSource {
 
   final SupabaseClient _client;
 
-  Future<WorkoutSessionModel> createSession(WorkoutSessionModel session) async {
-    final data = await _client
-        .from('workout_sessions')
-        .insert(session.toJson())
-        .select()
-        .single();
-    return WorkoutSessionModel.fromJson(data);
-  }
-
+  /// Uloží dokončený trénink i se sériemi v jedné transakci.
+  ///
+  /// RPC `finish_workout` session v případě potřeby založí, takže projde
+  /// i trénink spuštěný offline. Při opakovaném volání série nezdvojí.
   Future<WorkoutSessionModel> finishSession({
     required WorkoutSessionModel session,
     required List<LoggedSetModel> sets,
   }) async {
-    final updateData = {
-      'finished_at': session.finishedAt?.toUtc().toIso8601String(),
-      'duration_seconds': session.durationSeconds,
-      'notes': session.notes,
-    };
-
-    final data = await _client
-        .from('workout_sessions')
-        .update(updateData)
-        .eq('id', session.id)
-        .select()
-        .single();
-
-    if (sets.isNotEmpty) {
-      await _client.from('logged_sets').insert(
-            sets.map((s) => s.toJson()).toList(),
-          );
-    }
-
+    final data = await _client.rpc<Map<String, dynamic>>(
+      'finish_workout',
+      params: {
+        'p_session': session.toJson(),
+        'p_sets': sets.map((s) => s.toJson()).toList(),
+      },
+    );
     return WorkoutSessionModel.fromJson(data);
   }
 
@@ -52,7 +35,7 @@ class SupabaseWorkoutDataSource {
         .from('workout_sessions')
         .select('*, logged_sets(count)')
         .eq('user_id', userId)
-        .not('finished_at', 'is', null)
+        // Každý uložený trénink je dokončený (finished_at NOT NULL).
         .order('started_at', ascending: false);
 
     if (limit != null) {
@@ -80,6 +63,8 @@ class SupabaseWorkoutDataSource {
         .from('logged_sets')
         .select()
         .eq('session_id', sessionId)
+        // Pozice série v tréninku (UNIQUE logged_sets_position_key).
+        .order('exercise_order')
         .order('set_number');
 
     return (data as List<dynamic>)
@@ -95,14 +80,14 @@ class SupabaseWorkoutDataSource {
   Future<List<WorkoutSessionModel>> getWorkoutsThisWeek(String userId) async {
     final now = DateTime.now();
     final weekStart = now.subtract(Duration(days: now.weekday - 1));
-    final startOfWeek = DateTime(weekStart.year, weekStart.month, weekStart.day);
+    final startOfWeek =
+        DateTime(weekStart.year, weekStart.month, weekStart.day);
 
     // logged_sets(count) doplní počet sérií, jinak by setCount byl vždy 0.
     final data = await _client
         .from('workout_sessions')
         .select('*, logged_sets(count)')
         .eq('user_id', userId)
-        .not('finished_at', 'is', null)
         .gte('started_at', startOfWeek.toUtc().toIso8601String());
 
     return (data as List<dynamic>)

@@ -23,7 +23,7 @@ Fitness aplikace pro plánování tréninků, zaznamenávání sérií v reáln�
 ## Funkce
 
 ### Autentizace a profil
-- Registrace a přihlášení (e-mail + heslo, magic link přes Supabase Auth)
+- Registrace a přihlášení e-mailem a heslem (Supabase Auth)
 - Onboarding — výběr uživatelského jména po prvním přihlášení
 - Profil se statistikami, nastavením (tmavý/světlý režim, kg/lbs, výchozí pauza)
 - Lokální notifikace (odpočinek mezi sériemi, volitelná připomínka s vlastním časem)
@@ -126,23 +126,117 @@ flutter run -d windows   # nebo linux, chrome, android, ios
 ## Konfigurace Supabase
 
 1. Vytvoř projekt na [supabase.com](https://supabase.com).
-2. V **SQL Editor** spusť migrace v tomto pořadí:
-   - [`supabase/migrations/20250617000000_initial_schema.sql`](supabase/migrations/20250617000000_initial_schema.sql)
-   - [`supabase/migrations/20250617120000_routine_exercise_sets.sql`](supabase/migrations/20250617120000_routine_exercise_sets.sql)
-3. V **Authentication → Providers** zapni **Email** (a volitelně Magic Link).
+2. V **SQL Editor** spusť všechny migrace ze složky [`supabase/migrations/`](supabase/migrations/) v pořadí podle názvu (časového razítka):
+   1. `20250617000000_initial_schema.sql` — tabulky, RLS, trigger profilu
+   2. `20250617120000_routine_exercise_sets.sql` — plán sérií (později převeden do tabulky)
+   3. `20261012000000_username_availability.sql` — kontrola dostupnosti jména
+   4. `20261021000000_atomic_saves.sql` — RPC `finish_workout` a `save_routine`
+   5. `20261021010000_data_constraints.sql` — kontroly hodnot (CHECK)
+   6. `20261021020000_schema_review.sql` — rekordy podle 1RM, indexy, RLS
+   7. `20261103000000_data_model_review.sql` — normalizace plánu sérií, unikátní pořadí, datový slovník
+   8. `20261103010000_api_hardening.sql` — interní funkce ve schématu `private`, tabulky jen pro přihlášené (podle Supabase Security Advisoru)
+
+   Stav databáze pak ověří [`supabase/verify_schema.sql`](supabase/verify_schema.sql): vlož ho do SQL Editoru a spusť — vrátí tabulku kontrol (struktura, práva, RLS, konzistence rekordů a zkušební uložení rutiny i tréninku, které se na konci vrátí). Nic v databázi nezmění.
+3. V **Authentication → Providers** zapni **Email**.
 4. Z **Project Settings → API** zkopíruj **Project URL** a **anon public** klíč do `.env`.
 
-### Databázové tabulky
+### Datový model
+
+```mermaid
+erDiagram
+    auth_users ||--|| profiles : "1:1"
+    profiles ||--o{ routines : vlastní
+    profiles ||--o{ workout_sessions : vlastní
+    profiles ||--o{ personal_records : vlastní
+    routines ||--o{ routine_exercises : obsahuje
+    routine_exercises ||--o{ routine_exercise_sets : "plán sérií"
+    routines |o--o{ workout_sessions : "vznikl z (SET NULL)"
+    workout_sessions ||--o{ logged_sets : obsahuje
+    workout_sessions |o--o{ personal_records : "rekord padl v (SET NULL)"
+
+    profiles {
+        uuid id PK "= auth.users.id"
+        text username UK "3–20 znaků, unikátní bez ohledu na velikost"
+        timestamptz created_at
+    }
+    routines {
+        uuid id PK
+        uuid user_id FK
+        text name "1–100 znaků"
+        timestamptz created_at
+        timestamptz updated_at "trigger"
+    }
+    routine_exercises {
+        uuid id PK
+        uuid routine_id FK
+        text exercise_id "ID v ExerciseDB"
+        text exercise_name "snímek"
+        text exercise_gif_url "snímek"
+        int order_index "UNIQUE s routine_id"
+    }
+    routine_exercise_sets {
+        uuid id PK
+        uuid routine_exercise_id FK
+        int set_index "UNIQUE s routine_exercise_id"
+        int reps "0–999"
+        numeric weight "kg, 0–1000"
+    }
+    workout_sessions {
+        uuid id PK
+        uuid user_id FK
+        uuid routine_id FK "nullable"
+        text routine_name "snímek"
+        timestamptz started_at
+        timestamptz finished_at ">= started_at"
+        int duration_seconds "<= finished_at - started_at"
+        text notes "max 2000 znaků"
+    }
+    logged_sets {
+        uuid id PK
+        uuid session_id FK
+        text exercise_id "ID v ExerciseDB"
+        text exercise_name "snímek"
+        int exercise_order "UNIQUE se session_id a set_number"
+        int set_number
+        int reps "0–999"
+        numeric weight "kg, 0–1000"
+        timestamptz logged_at "čas odškrtnutí"
+    }
+    personal_records {
+        uuid id PK
+        uuid user_id FK "UNIQUE s exercise_id"
+        text exercise_id
+        text exercise_name
+        numeric weight "rekordní série"
+        int reps "rekordní série"
+        numeric estimated_1rm "Epley"
+        uuid session_id FK "nullable"
+        timestamptz achieved_at
+    }
+```
 
 | Tabulka | Účel |
 |---------|------|
-| `profiles` | Uživatelské jméno (trigger po registraci) |
-| `routines` + `routine_exercises` | Šablony tréninků včetně JSON sérií (`sets`) |
-| `workout_sessions` | Dokončené / probíhající tréninky |
-| `logged_sets` | Zalogované série |
-| `personal_records` | Osobní rekordy (automatický trigger) |
+| `profiles` | Uživatelské jméno, 1:1 k účtu (zakládá trigger po registraci) |
+| `routines` | Šablona tréninku (rutina) |
+| `routine_exercises` | Cvik v rutině a jeho pořadí |
+| `routine_exercise_sets` | Plánovaná série cviku (opakování, váha) |
+| `workout_sessions` | Dokončený trénink — vzniká až při dokončení (RPC `finish_workout`) |
+| `logged_sets` | Odcvičená série |
+| `personal_records` | Osobní rekord cviku — odvozená tabulka, počítá ji databáze |
 
-Na všech tabulkách je zapnuté **RLS** — uživatel vidí jen vlastní data.
+**Rozhodnutí v návrhu**
+
+- **Katalog cviků není v databázi.** Cviky pocházejí z externího API ExerciseDB, `exercise_id` je jejich ID bez cizího klíče. Název (a u rutiny obrázek) se proto ukládá jako **snímek v době uložení** — historie má ukazovat, co uživatel cvičil, i když se katalog změní. Stejně `workout_sessions.routine_name` zůstává i po přejmenování nebo smazání rutiny.
+- **`personal_records` je odvozená tabulka** (materializovaný agregát nad `logged_sets`). Zapisuje ji výhradně funkce `refresh_personal_records` volaná triggery, klient ji jen čte. Rekord = série s nejvyšším odhadem 1RM (Epley); u cviků bez váhy nejvíc opakování.
+- **`duration_seconds`** je čistý čas podle stopek aplikace, a proto může být kratší než `finished_at − started_at`, nikdy delší (CHECK).
+- **Atomické ukládání**: trénink i rutina se ukládají jedním voláním RPC v jedné transakci — buď celé, nebo vůbec. Opakované odeslání tréninku série nezdvojí.
+- **Unikátnost jména hlídá jen databáze** (unikátní index bez ohledu na velikost písmen). Aplikace se předem neptá, zda je jméno volné — rovnou ho uloží a obsazené jméno pozná z chyby. Kontrola a uložení jsou tak jeden krok bez souběhu.
+- **API = schéma `public`, vnitřnosti = schéma `private`.** V `public` jsou jen tabulky a funkce, které aplikace volá (`finish_workout`, `save_routine`, `get_profile_stats`). Triggery a přepočet rekordů jsou v `private`, které PostgREST nevystavuje. Nepřihlášený uživatel (`anon`) nemá práva na žádnou tabulku ani funkci aplikace.
+- **Váhy jsou vždy v kg**; přepočet na lb dělá jen zobrazení.
+- Podrobný popis sloupců je přímo ve schématu (`COMMENT ON`), v Supabase je vidět v Table Editoru.
+
+Na všech tabulkách je zapnuté **RLS** — uživatel vidí a mění jen vlastní data. Tabulky bez `user_id` (`routine_exercises`, `routine_exercise_sets`, `logged_sets`) ověřují vlastnictví přes nadřazenou rutinu nebo trénink.
 
 ---
 

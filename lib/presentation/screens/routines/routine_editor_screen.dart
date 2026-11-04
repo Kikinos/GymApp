@@ -1,6 +1,7 @@
 import 'dart:developer' as developer;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
@@ -225,6 +226,8 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
               if (_nameError != null) setState(() => _nameError = null);
             },
             textCapitalization: TextCapitalization.sentences,
+            // Stejný limit hlídá i databáze (routines_name_length).
+            inputFormatters: [LengthLimitingTextInputFormatter(100)],
             style: theme.textTheme.titleLarge?.copyWith(fontSize: 24),
             decoration: InputDecoration(
               hintText: AppStrings.routineName,

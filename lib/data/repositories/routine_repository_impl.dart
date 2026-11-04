@@ -22,30 +22,45 @@ class RoutineRepositoryImpl implements RoutineRepository {
   final IsarLocalDataSource _local;
   final _uuid = const Uuid();
 
+  /// Běžící synchronizace — souběžná volání (návrat sítě + načtení seznamu)
+  /// na ni počkají, místo aby posílala stejné změny dvakrát.
+  Future<void>? _syncing;
+
   @override
   Future<List<Routine>> getRoutines(String userId) async {
+    // Neodeslané změny se nejdřív zkusí poslat. Jinak by je stažený
+    // serverový stav přepsal (úprava) nebo vrátil zpět (smazání).
+    await syncPendingChanges(userId);
+
     try {
       final remote = await _remote.getRoutines(userId);
-      final localList = await _local.getLocalRoutines(userId);
-      final localById = {for (final l in localList) l.routineId: l};
+      final pending = {
+        for (final l in await _local.getPendingSyncRoutines())
+          if (l.userId == userId) l.routineId: l,
+      };
 
       final result = <Routine>[];
       for (final r in remote) {
-        final local = localById[r.id];
-        final merged = _mergeWithPendingLocal(r, local);
-        await _saveLocal(merged, pendingSync: local?.pendingSync ?? false);
-        result.add(merged.toEntity());
+        final local = pending[r.id];
+        if (local == null) {
+          await _saveLocal(r, pendingSync: false);
+          result.add(r.toEntity());
+        } else if (!local.isDeleted) {
+          // Lokální změna, kterou se zatím nepodařilo odeslat, je novější.
+          result.add(_localToEntity(local));
+        }
       }
 
-      for (final local in localList) {
-        if (local.isDeleted || local.pendingSync == false) continue;
+      for (final local in pending.values) {
+        if (local.isDeleted) continue;
         if (result.any((r) => r.id == local.routineId)) continue;
         result.add(_localToEntity(local));
       }
 
       return result;
     } catch (e, st) {
-      developer.log('getRoutines remote failed, using local', error: e, stackTrace: st);
+      developer.log('getRoutines remote failed, using local',
+          error: e, stackTrace: st);
       final local = await _local.getLocalRoutines(userId);
       return local.map(_localToEntity).toList();
     }
@@ -53,18 +68,21 @@ class RoutineRepositoryImpl implements RoutineRepository {
 
   @override
   Future<Routine?> getRoutineById(String id) async {
+    final local = await _local.getLocalRoutine(id);
+    if (local != null && local.pendingSync) {
+      return local.isDeleted ? null : _localToEntity(local);
+    }
+
     try {
       final remote = await _remote.getRoutineById(id);
       if (remote != null) {
-        final local = await _local.getLocalRoutine(id);
-        final merged = _mergeWithPendingLocal(remote, local);
-        await _saveLocal(merged, pendingSync: local?.pendingSync ?? false);
-        return merged.toEntity();
+        await _saveLocal(remote, pendingSync: false);
+        return remote.toEntity();
       }
     } catch (e, st) {
-      developer.log('getRoutineById remote failed, using local', error: e, stackTrace: st);
-      final local = await _local.getLocalRoutine(id);
-      if (local != null) return _localToEntity(local);
+      developer.log('getRoutineById remote failed, using local',
+          error: e, stackTrace: st);
+      if (local != null && !local.isDeleted) return _localToEntity(local);
     }
     return null;
   }
@@ -73,7 +91,45 @@ class RoutineRepositoryImpl implements RoutineRepository {
   Future<Routine> createRoutine(Routine routine) async {
     final id = routine.id.isEmpty ? _uuid.v4() : routine.id;
     final now = DateTime.now();
-    final exercises = routine.exercises
+    final entity = routine.copyWith(
+      id: id,
+      createdAt: now,
+      updatedAt: now,
+      exercises: _withIdsAndOrder(routine.exercises),
+    );
+    return _save(entity);
+  }
+
+  @override
+  Future<Routine> updateRoutine(Routine routine) {
+    return _save(
+      routine.copyWith(
+        updatedAt: DateTime.now(),
+        exercises: _withIdsAndOrder(routine.exercises),
+      ),
+    );
+  }
+
+  /// Uloží rutinu nejdřív lokálně (čeká na odeslání), pak na server.
+  /// Bez sítě zůstane lokální kopie a odešle ji [syncPendingChanges].
+  Future<Routine> _save(Routine entity) async {
+    final model = RoutineModel.fromEntity(entity);
+    await _saveLocal(model, pendingSync: true);
+
+    try {
+      final saved = await _remote.saveRoutine(model);
+      await _saveLocal(saved, pendingSync: false);
+      return saved.toEntity();
+    } catch (e, st) {
+      developer.log('saveRoutine remote failed, kept local copy',
+          error: e, stackTrace: st);
+      return entity;
+    }
+  }
+
+  /// Doplní chybějící ID a srovná pořadí cviků podle pozice v seznamu.
+  List<RoutineExercise> _withIdsAndOrder(List<RoutineExercise> exercises) {
+    return exercises
         .asMap()
         .entries
         .map((e) => e.value.copyWith(
@@ -81,49 +137,15 @@ class RoutineRepositoryImpl implements RoutineRepository {
               orderIndex: e.key,
             ))
         .toList();
-
-    final entity = routine.copyWith(
-      id: id,
-      createdAt: now,
-      updatedAt: now,
-      exercises: exercises,
-    );
-    final model = RoutineModel.fromEntity(entity);
-
-    await _saveLocal(model, pendingSync: true);
-
-    try {
-      final created = await _remote.createRoutine(model);
-      await _saveLocal(created, pendingSync: false);
-      return created.toEntity();
-    } catch (e, st) {
-      developer.log('createRoutine remote failed, kept local copy', error: e, stackTrace: st);
-      return entity;
-    }
-  }
-
-  @override
-  Future<Routine> updateRoutine(Routine routine) async {
-    final entity = routine.copyWith(updatedAt: DateTime.now());
-    final model = RoutineModel.fromEntity(entity);
-    await _saveLocal(model, pendingSync: true);
-
-    try {
-      final updated = await _remote.updateRoutine(model);
-      await _saveLocal(updated, pendingSync: false);
-      return updated.toEntity();
-    } catch (e, st) {
-      developer.log('updateRoutine remote failed, kept local copy', error: e, stackTrace: st);
-      return entity;
-    }
   }
 
   @override
   Future<void> deleteRoutine(String id) async {
     final local = await _local.getLocalRoutine(id);
     if (local != null) {
-      local.isDeleted = true;
-      local.pendingSync = true;
+      local
+        ..isDeleted = true
+        ..pendingSync = true;
       await _local.saveLocalRoutine(local);
     }
     try {
@@ -131,51 +153,48 @@ class RoutineRepositoryImpl implements RoutineRepository {
       if (local != null) {
         await _local.markRoutineSynced(id);
       }
-    } catch (_) {}
+    } catch (e, st) {
+      developer.log('deleteRoutine remote failed, will retry on sync',
+          error: e, stackTrace: st);
+    }
   }
 
   @override
-  Future<void> syncPendingChanges(String userId) async {
+  Future<void> syncPendingChanges(String userId) {
+    return _syncing ??=
+        _syncPending(userId).whenComplete(() => _syncing = null);
+  }
+
+  Future<void> _syncPending(String userId) async {
     final pending = await _local.getPendingSyncRoutines();
-    for (final local in pending) {
-      if (local.isDeleted) {
-        try {
+    // Rutiny jiného uživatele (z dřívějšího přihlášení) se nesmí odeslat
+    // pod aktuálním účtem.
+    for (final local in pending.where((l) => l.userId == userId)) {
+      try {
+        if (local.isDeleted) {
           await _remote.deleteRoutine(local.routineId);
-          await _local.markRoutineSynced(local.routineId);
-        } catch (_) {}
-      } else {
-        final exercises = (jsonDecode(local.exercisesJson) as List<dynamic>)
-            .map((e) => RoutineExerciseModel.fromJson(e as Map<String, dynamic>))
-            .toList();
-        final model = RoutineModel(
-          id: local.routineId,
-          userId: local.userId,
-          name: local.name,
-          description: local.description,
-          createdAt: local.createdAt,
-          updatedAt: local.updatedAt,
-          exercises: exercises,
+        } else {
+          final saved = await _remote.saveRoutine(_localToModel(local));
+          await _saveLocal(saved, pendingSync: false);
+        }
+        await _local.markRoutineSynced(local.routineId);
+      } catch (e, st) {
+        developer.log(
+          'sync of routine ${local.routineId} failed, will retry',
+          error: e,
+          stackTrace: st,
         );
-        try {
-          final existing = await _remote.getRoutineById(local.routineId);
-          if (existing == null) {
-            await _remote.createRoutine(model);
-          } else {
-            await _remote.updateRoutine(model);
-          }
-          await _local.markRoutineSynced(local.routineId);
-        } catch (_) {}
       }
     }
   }
 
-  Future<void> _saveLocal(RoutineModel model, {required bool pendingSync}) async {
+  Future<void> _saveLocal(RoutineModel model,
+      {required bool pendingSync}) async {
     await _local.saveLocalRoutine(
       LocalRoutineRecord(
         routineId: model.id,
         userId: model.userId,
         name: model.name,
-        description: model.description,
         createdAt: model.createdAt,
         updatedAt: model.updatedAt,
         exercisesJson:
@@ -186,7 +205,7 @@ class RoutineRepositoryImpl implements RoutineRepository {
     );
   }
 
-  Routine _localToEntity(LocalRoutineRecord local) {
+  RoutineModel _localToModel(LocalRoutineRecord local) {
     final exercises = (jsonDecode(local.exercisesJson) as List<dynamic>)
         .map((e) => RoutineExerciseModel.fromJson(e as Map<String, dynamic>))
         .toList();
@@ -194,37 +213,12 @@ class RoutineRepositoryImpl implements RoutineRepository {
       id: local.routineId,
       userId: local.userId,
       name: local.name,
-      description: local.description,
       createdAt: local.createdAt,
       updatedAt: local.updatedAt,
       exercises: exercises,
-    ).toEntity();
+    );
   }
 
-  RoutineModel _mergeWithPendingLocal(
-    RoutineModel remote,
-    LocalRoutineRecord? local,
-  ) {
-    if (local == null || !local.pendingSync) return remote;
-
-    final localExercises = (jsonDecode(local.exercisesJson) as List<dynamic>)
-        .map((e) => RoutineExerciseModel.fromJson(e as Map<String, dynamic>))
-        .toList();
-
-    if (remote.exercises.isEmpty && localExercises.isNotEmpty) {
-      return RoutineModel(
-        id: remote.id,
-        userId: remote.userId,
-        name: remote.name,
-        description: remote.description,
-        createdAt: remote.createdAt,
-        updatedAt: local.updatedAt.isAfter(remote.updatedAt)
-            ? local.updatedAt
-            : remote.updatedAt,
-        exercises: localExercises,
-      );
-    }
-
-    return remote;
-  }
+  Routine _localToEntity(LocalRoutineRecord local) =>
+      _localToModel(local).toEntity();
 }

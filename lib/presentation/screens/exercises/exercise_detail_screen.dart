@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_strings.dart';
 import '../../widgets/error_view.dart';
@@ -47,11 +48,13 @@ class ExerciseDetailScreen extends ConsumerWidget {
                 if (ex.bodyParts.isNotEmpty)
                   Text('Svalová skupina: ${ex.bodyParts.join(', ')}'),
                 if (ex.targetMuscles.isNotEmpty)
-                  Text('${AppStrings.targetMuscles}: ${ex.targetMuscles.join(', ')}'),
+                  Text(
+                      '${AppStrings.targetMuscles}: ${ex.targetMuscles.join(', ')}'),
                 if (ex.equipments.isNotEmpty)
                   Text('${AppStrings.equipment}: ${ex.equipments.join(', ')}'),
                 const SizedBox(height: 16),
-                Text(AppStrings.instructions, style: Theme.of(context).textTheme.titleMedium),
+                Text(AppStrings.instructions,
+                    style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 8),
                 ...ex.instructions.map((step) => Padding(
                       padding: const EdgeInsets.only(bottom: 8),
@@ -59,7 +62,8 @@ class ExerciseDetailScreen extends ConsumerWidget {
                     )),
                 const SizedBox(height: 24),
                 ElevatedButton(
-                  onPressed: () => _showAddToRoutine(context, ref, ex.id, routines),
+                  onPressed: () =>
+                      _showAddToRoutine(context, ref, ex.id, routines),
                   child: const Text(AppStrings.addToRoutine),
                 ),
               ],
@@ -108,19 +112,17 @@ class ExerciseDetailScreen extends ConsumerWidget {
 
       if (selected == null) return;
 
+      // ID musí být UUID — sloupec routine_exercises.id ho vyžaduje.
+      const uuid = Uuid();
       final updatedExercises = [
         ...selected.exercises,
         RoutineExercise(
-          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          id: uuid.v4(),
           exerciseId: exercise.id,
           exerciseName: exercise.name,
           exerciseGifUrl: exercise.gifUrl,
           orderIndex: selected.exercises.length,
-          sets: [
-            RoutineSetPlan(
-              id: '${DateTime.now().millisecondsSinceEpoch}_set',
-            ),
-          ],
+          sets: [RoutineSetPlan(id: uuid.v4())],
         ),
       ];
 

@@ -9,7 +9,7 @@ import '../../../core/errors/failures.dart';
 import '../../providers/dependency_providers.dart';
 import 'auth_loading_screen.dart';
 
-/// Login screen with email/password and magic link.
+/// Přihlášení e-mailem a heslem.
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
@@ -33,12 +33,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   /// Ověří vyplnění polí, ať se na server neposílá prázdný formulář.
-  bool _validate({bool passwordRequired = true}) {
+  bool _validate() {
     if (_emailController.text.trim().isEmpty) {
       setState(() => _error = AppStrings.errorEmailRequired);
       return false;
     }
-    if (passwordRequired && _passwordController.text.isEmpty) {
+    if (_passwordController.text.isEmpty) {
       setState(() => _error = AppStrings.errorPasswordRequired);
       return false;
     }
@@ -58,31 +58,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             staySignedIn: _staySignedIn,
           );
       if (mounted) GoRouter.of(context).refresh();
-    } on Failure catch (e) {
-      setState(() => _error = e.message);
-    } catch (_) {
-      setState(() => _error = AppStrings.errorGeneric);
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
-
-  Future<void> _magicLink() async {
-    if (!_validate(passwordRequired: false)) return;
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
-    try {
-      await ref.read(authRepositoryProvider).signInWithMagicLink(
-            email: _emailController.text.trim(),
-            staySignedIn: _staySignedIn,
-          );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text(AppStrings.magicLinkSent)),
-        );
-      }
     } on Failure catch (e) {
       setState(() => _error = e.message);
     } catch (_) {
@@ -247,12 +222,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          TextButton(
-                            onPressed: _isLoading ? null : _magicLink,
-                            style: TextButton.styleFrom(foregroundColor: muted),
-                            child: const Text(AppStrings.magicLinkShort),
+                          Text(
+                            AppStrings.noAccount,
+                            style: theme.textTheme.bodyMedium
+                                ?.copyWith(color: muted),
                           ),
-                          Text('·', style: TextStyle(color: muted)),
                           TextButton(
                             onPressed: () => context.push('/register'),
                             style: TextButton.styleFrom(

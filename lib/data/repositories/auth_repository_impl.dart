@@ -44,15 +44,6 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
-  Future<void> signInWithMagicLink({
-    required String email,
-    required bool staySignedIn,
-  }) async {
-    await _dataSource.signInWithMagicLink(email: email);
-    await SessionPreference.setStaySignedIn(staySignedIn);
-  }
-
-  @override
   Future<void> signOut() async {
     await SessionPreference.setStaySignedIn(false);
     await _dataSource.signOut();

@@ -9,6 +9,7 @@ class ActiveSet {
     required this.reps,
     this.weight,
     this.isCompleted = false,
+    this.completedAt,
     this.previousBest,
     this.isNewPr = false,
   });
@@ -18,8 +19,26 @@ class ActiveSet {
   final int reps;
   final double? weight;
   final bool isCompleted;
+
+  /// Kdy uživatel sérii odškrtl — ukládá se jako `logged_sets.logged_at`.
+  final DateTime? completedAt;
   final String? previousBest;
   final bool isNewPr;
+
+  /// Odškrtne sérii jako hotovou a zapamatuje si čas.
+  ActiveSet markCompleted(DateTime at) => copyWith(
+        isCompleted: true,
+        completedAt: at,
+      );
+
+  /// Vrátí sérii mezi nedokončené (bez času a příznaku rekordu).
+  ActiveSet markUncompleted() => ActiveSet(
+        id: id,
+        setNumber: setNumber,
+        reps: reps,
+        weight: weight,
+        previousBest: previousBest,
+      );
 
   ActiveSet copyWith({
     String? id,
@@ -27,6 +46,7 @@ class ActiveSet {
     int? reps,
     double? weight,
     bool? isCompleted,
+    DateTime? completedAt,
     String? previousBest,
     bool? isNewPr,
   }) {
@@ -36,6 +56,7 @@ class ActiveSet {
       reps: reps ?? this.reps,
       weight: weight ?? this.weight,
       isCompleted: isCompleted ?? this.isCompleted,
+      completedAt: completedAt ?? this.completedAt,
       previousBest: previousBest ?? this.previousBest,
       isNewPr: isNewPr ?? this.isNewPr,
     );
@@ -152,23 +173,32 @@ class ActiveWorkoutState {
     );
   }
 
-  int get completedSetCount =>
-      exercises.fold(0, (sum, e) => sum + e.sets.where((s) => s.isCompleted).length);
+  int get completedSetCount => exercises.fold(
+      0, (sum, e) => sum + e.sets.where((s) => s.isCompleted).length);
 
-  List<LoggedSet> toLoggedSets() {
+  /// Odškrtnuté série k uložení.
+  ///
+  /// Série se v rámci cviku číslují 1, 2, 3… podle pořadí na obrazovce,
+  /// nedokončené se přeskočí — v historii tak nejsou díry („1, 3“).
+  /// Čas série je okamžik odškrtnutí; u starších konceptů bez něj
+  /// [finishedAt].
+  List<LoggedSet> toLoggedSets({DateTime? finishedAt}) {
+    final fallbackTime = finishedAt ?? DateTime.now();
     final result = <LoggedSet>[];
-    for (final exercise in exercises) {
-      for (final set in exercise.sets.where((s) => s.isCompleted)) {
+    for (final (index, exercise) in exercises.indexed) {
+      final completed = exercise.sets.where((s) => s.isCompleted);
+      for (final (setIndex, set) in completed.indexed) {
         result.add(
           LoggedSet(
             id: set.id,
             sessionId: sessionId,
             exerciseId: exercise.exerciseId,
             exerciseName: exercise.exerciseName,
-            setNumber: set.setNumber,
+            exerciseOrder: index,
+            setNumber: setIndex + 1,
             reps: set.reps,
             weight: set.weight,
-            loggedAt: DateTime.now(),
+            loggedAt: set.completedAt ?? fallbackTime,
           ),
         );
       }
@@ -193,10 +223,16 @@ class ProfileStats {
   const ProfileStats({
     this.totalWorkouts = 0,
     this.totalDurationSeconds = 0,
+    this.totalVolumeKg = 0,
+    this.personalRecordCount = 0,
   });
 
   final int totalWorkouts;
   final int totalDurationSeconds;
+
+  /// Součet váha × opakování přes všechny série.
+  final double totalVolumeKg;
+  final int personalRecordCount;
 }
 
 /// App user settings stored locally.

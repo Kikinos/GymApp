@@ -70,34 +70,28 @@ class RoutineExerciseModel {
     );
   }
 
+  /// Série cviku.
+  ///
+  /// Ze serveru přicházejí jako řádky tabulky `routine_exercise_sets`
+  /// (vnořený select), z lokální cache jako pole `sets` — ve stejném tvaru,
+  /// v jakém se posílají do RPC `save_routine`. Cvik bez plánu sérií
+  /// dostane jednu prázdnou, aby šel odcvičit.
   static List<RoutineSetPlanModel> _parseSets(Map<String, dynamic> json) {
-    final setsJson = json['sets'] as List<dynamic>?;
-    if (setsJson != null) {
-      if (setsJson.isEmpty) {
-        return [RoutineSetPlanModel(id: '${json['id']}_set_0')];
-      }
-      return setsJson
-          .map((s) => RoutineSetPlanModel.fromJson(s as Map<String, dynamic>))
-          .toList();
+    final rows = json['routine_exercise_sets'] as List<dynamic>?;
+    final List<Map<String, dynamic>> setsJson;
+    if (rows != null) {
+      setsJson = rows.cast<Map<String, dynamic>>().toList()
+        ..sort(
+          (a, b) => (a['set_index'] as int).compareTo(b['set_index'] as int),
+        );
+    } else {
+      setsJson = (json['sets'] as List<dynamic>? ?? const [])
+          .cast<Map<String, dynamic>>();
     }
-
-    final count = (json['default_sets'] as int?) ?? 1;
-    final reps = json['default_reps'] as int?;
-    final weight = (json['default_weight'] as num?)?.toDouble();
-    final exerciseId = json['id'] as String;
-
-    if (count <= 1 && reps == null && weight == null) {
-      return [RoutineSetPlanModel(id: '${exerciseId}_set_0')];
+    if (setsJson.isEmpty) {
+      return [RoutineSetPlanModel(id: '${json['id']}_set_0')];
     }
-
-    return List.generate(
-      count,
-      (i) => RoutineSetPlanModel(
-        id: '${exerciseId}_set_$i',
-        reps: reps,
-        weight: weight,
-      ),
-    );
+    return setsJson.map(RoutineSetPlanModel.fromJson).toList();
   }
 
   Map<String, dynamic> toJson() => {
@@ -107,7 +101,6 @@ class RoutineExerciseModel {
         'exercise_gif_url': exerciseGifUrl,
         'order_index': orderIndex,
         'sets': sets.map((s) => s.toJson()).toList(),
-        'default_sets': sets.isEmpty ? 1 : sets.length,
       };
 
   RoutineExercise toEntity() => RoutineExercise(
@@ -137,7 +130,6 @@ class RoutineModel {
     required this.id,
     required this.userId,
     required this.name,
-    this.description,
     required this.createdAt,
     required this.updatedAt,
     this.exercises = const [],
@@ -146,7 +138,6 @@ class RoutineModel {
   final String id;
   final String userId;
   final String name;
-  final String? description;
   final DateTime createdAt;
   final DateTime updatedAt;
   final List<RoutineExerciseModel> exercises;
@@ -157,7 +148,6 @@ class RoutineModel {
       id: json['id'] as String,
       userId: json['user_id'] as String,
       name: json['name'] as String,
-      description: json['description'] as String?,
       createdAt: DateTime.parse(json['created_at'] as String),
       updatedAt: DateTime.parse(json['updated_at'] as String),
       exercises: exercisesJson
@@ -171,7 +161,6 @@ class RoutineModel {
         'id': id,
         'user_id': userId,
         'name': name,
-        'description': description,
         'created_at': createdAt.toIso8601String(),
         'updated_at': updatedAt.toIso8601String(),
         'routine_exercises': exercises.map((e) => e.toJson()).toList(),
@@ -181,7 +170,6 @@ class RoutineModel {
         id: id,
         userId: userId,
         name: name,
-        description: description,
         createdAt: createdAt,
         updatedAt: updatedAt,
         exercises: exercises.map((e) => e.toEntity()).toList(),
@@ -192,12 +180,9 @@ class RoutineModel {
       id: entity.id,
       userId: entity.userId,
       name: entity.name,
-      description: entity.description,
       createdAt: entity.createdAt,
       updatedAt: entity.updatedAt,
-      exercises: entity.exercises
-          .map(RoutineExerciseModel.fromEntity)
-          .toList(),
+      exercises: entity.exercises.map(RoutineExerciseModel.fromEntity).toList(),
     );
   }
 }

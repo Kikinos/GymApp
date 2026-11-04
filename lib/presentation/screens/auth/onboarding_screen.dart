@@ -66,14 +66,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         return;
       }
 
+      // Obsazené jméno odmítne databáze (unikátní index) a repozitář
+      // to vrátí jako ValidationFailure s hláškou — zobrazí ji catch níže.
       final repo = ref.read(profileRepositoryProvider);
-      final available =
-          await repo.isUsernameAvailable(username, userId: user.id);
-      if (!available) {
-        setState(() => _error = 'Toto jméno je již obsazeno.');
-        return;
-      }
-
       await repo.updateUsername(userId: user.id, username: username);
       ref.invalidate(profileProvider);
       ref.invalidate(onboardingRequiredProvider);

@@ -11,18 +11,21 @@ class FinishWorkout {
   Future<WorkoutSession> call({
     required ActiveWorkoutState state,
     required String userId,
+    String? notes,
   }) async {
+    final finishedAt = DateTime.now();
     final session = WorkoutSession(
       id: state.sessionId,
       userId: userId,
       routineId: state.routineId,
       routineName: state.routineName,
       startedAt: state.startedAt,
-      finishedAt: DateTime.now(),
+      finishedAt: finishedAt,
       durationSeconds: state.elapsedSeconds,
+      notes: (notes == null || notes.isEmpty) ? null : notes,
     );
 
-    final sets = state.toLoggedSets();
+    final sets = state.toLoggedSets(finishedAt: finishedAt);
     final result = await _repository.finishWorkout(
       session: session,
       sets: sets,

@@ -28,15 +28,17 @@ class ProfileRepositoryImpl implements ProfileRepository {
   }
 
   @override
-  Future<bool> isUsernameAvailable(String username, {required String userId}) =>
-      _dataSource.isUsernameAvailable(username, userId: userId);
-
-  @override
   Future<ProfileStats> getProfileStats(String userId) async {
-    final stats = await _dataSource.getProfileStats(userId);
+    // RPC počítá vždy za přihlášeného uživatele (auth.uid()), userId
+    // zůstává v rozhraní kvůli konzistenci s ostatními metodami.
+    final stats = await _dataSource.getProfileStats();
     return ProfileStats(
-      totalWorkouts: stats['totalWorkouts'] as int? ?? 0,
-      totalDurationSeconds: stats['totalDurationSeconds'] as int? ?? 0,
+      totalWorkouts: (stats['total_workouts'] as num?)?.toInt() ?? 0,
+      totalDurationSeconds:
+          (stats['total_duration_seconds'] as num?)?.toInt() ?? 0,
+      totalVolumeKg: (stats['total_volume_kg'] as num?)?.toDouble() ?? 0,
+      personalRecordCount:
+          (stats['personal_record_count'] as num?)?.toInt() ?? 0,
     );
   }
 }

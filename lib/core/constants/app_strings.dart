@@ -7,8 +7,6 @@ abstract final class AppStrings {
   static const register = 'Registrovat se';
   static const email = 'E-mail';
   static const password = 'Heslo';
-  static const magicLink = 'Přihlásit přes magic link';
-  static const magicLinkSent = 'Odkaz byl odeslán na váš e-mail.';
   static const noAccount = 'Nemáte účet?';
   static const hasAccount = 'Již máte účet?';
   static const signOut = 'Odhlásit se';
@@ -16,7 +14,6 @@ abstract final class AppStrings {
   static const loginHeadline = 'Každá\nsérie se\npočítá';
   static const loginSubtitle =
       'Plánuj rutiny, loguj série v reálném čase, sleduj rekordy.';
-  static const magicLinkShort = 'Magic link';
   static const registerShort = 'Registrace';
 
   // Onboarding
@@ -112,6 +109,8 @@ abstract final class AppStrings {
   static const workoutSummary = 'Shrnutí tréninku';
   static const totalTime = 'Celkový čas';
   static const totalSets = 'Počet sérií';
+  static const workoutNotes = 'Poznámka';
+  static const workoutNotesHint = 'Jak se cvičilo? (nepovinné)';
   static const back = 'Zpět';
   static const backHome = 'Zpět na úvod';
   static const noActiveWorkout = 'Žádný trénink teď neběží.';

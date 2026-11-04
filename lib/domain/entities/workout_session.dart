@@ -57,7 +57,7 @@ class LoggedSet {
     required this.setNumber,
     required this.reps,
     this.weight,
-    this.rpe,
+    this.exerciseOrder = 0,
     this.loggedAt,
   });
 
@@ -68,7 +68,9 @@ class LoggedSet {
   final int setNumber;
   final int reps;
   final double? weight;
-  final int? rpe;
+
+  /// Pořadí cviku v tréninku — detail podle něj řadí série.
+  final int exerciseOrder;
   final DateTime? loggedAt;
 
   LoggedSet copyWith({
@@ -79,7 +81,7 @@ class LoggedSet {
     int? setNumber,
     int? reps,
     double? weight,
-    int? rpe,
+    int? exerciseOrder,
     DateTime? loggedAt,
   }) {
     return LoggedSet(
@@ -90,21 +92,27 @@ class LoggedSet {
       setNumber: setNumber ?? this.setNumber,
       reps: reps ?? this.reps,
       weight: weight ?? this.weight,
-      rpe: rpe ?? this.rpe,
+      exerciseOrder: exerciseOrder ?? this.exerciseOrder,
       loggedAt: loggedAt ?? this.loggedAt,
     );
   }
 }
 
-/// Personal record for an exercise.
+/// Osobní rekord cviku: série s nejvyšším odhadem 1RM.
+///
+/// [weight] a [reps] jsou váha a opakování téže (rekordní) série, ne dvě
+/// nezávislá maxima. U cviků bez váhy je [estimated1rm] null a rekordem
+/// je série s nejvíce opakováními.
 class PersonalRecord {
   const PersonalRecord({
     required this.id,
     required this.userId,
     required this.exerciseId,
     required this.exerciseName,
-    this.maxWeight,
-    this.maxReps,
+    this.weight,
+    this.reps,
+    this.estimated1rm,
+    this.sessionId,
     required this.achievedAt,
   });
 
@@ -112,7 +120,15 @@ class PersonalRecord {
   final String userId;
   final String exerciseId;
   final String exerciseName;
-  final double? maxWeight;
-  final int? maxReps;
+
+  /// Váha rekordní série v kg; null u cviků bez váhy.
+  final double? weight;
+
+  /// Opakování rekordní série.
+  final int? reps;
+  final double? estimated1rm;
+
+  /// Trénink, ve kterém rekord padl.
+  final String? sessionId;
   final DateTime achievedAt;
 }

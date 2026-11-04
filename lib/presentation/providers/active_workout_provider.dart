@@ -113,11 +113,7 @@ class ActiveWorkoutNotifier extends StateNotifier<ActiveWorkoutState?> {
     if (set.isCompleted) {
       // Odškrtnutí zpět musí smazat i příznak rekordu, jinak souhrn
       // tréninku hlásí PR za sérii, která nakonec nebyla dokončena.
-      _updateSet(
-        exerciseIndex,
-        setIndex,
-        (s) => s.copyWith(isCompleted: false, isNewPr: false),
-      );
+      _updateSet(exerciseIndex, setIndex, (s) => s.markUncompleted());
       state = state!.copyWith(
         newPrSetIds: {...state!.newPrSetIds}..remove(set.id),
       );
@@ -128,7 +124,11 @@ class ActiveWorkoutNotifier extends StateNotifier<ActiveWorkoutState?> {
     // Série se odškrtne hned. Dotaz na rekord jde na síť a nesmí tenhle
     // zápis blokovat — offline by jinak klepnutí nedělalo vůbec nic.
     HapticFeedback.lightImpact();
-    _updateSet(exerciseIndex, setIndex, (s) => s.copyWith(isCompleted: true));
+    _updateSet(
+      exerciseIndex,
+      setIndex,
+      (s) => s.markCompleted(DateTime.now()),
+    );
     _startRestTimer();
     _saveDraft();
 

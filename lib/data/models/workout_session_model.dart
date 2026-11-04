@@ -25,27 +25,6 @@ class WorkoutSessionModel {
   final int setCount;
 
   factory WorkoutSessionModel.fromJson(Map<String, dynamic> json) {
-    var setCount = 0;
-    final setsData = json['logged_sets'];
-    if (setsData is List) {
-      setCount = setsData.length;
-    } else if (setsData is List && setsData.isNotEmpty) {
-      final first = setsData.first;
-      if (first is Map && first.containsKey('count')) {
-        setCount = (first['count'] as int?) ?? 0;
-      }
-    } else if (setsData is List && setsData.isNotEmpty) {
-      setCount = (setsData[0] as Map<String, dynamic>?)?['count'] as int? ?? 0;
-    }
-
-    final loggedSets = json['logged_sets'];
-    if (loggedSets is List && loggedSets.isNotEmpty) {
-      final countMap = loggedSets.first;
-      if (countMap is Map<String, dynamic> && countMap.containsKey('count')) {
-        setCount = countMap['count'] as int? ?? 0;
-      }
-    }
-
     return WorkoutSessionModel(
       id: json['id'] as String,
       userId: json['user_id'] as String,
@@ -57,8 +36,21 @@ class WorkoutSessionModel {
           : null,
       durationSeconds: json['duration_seconds'] as int?,
       notes: json['notes'] as String?,
-      setCount: setCount,
+      setCount: _parseSetCount(json['logged_sets']),
     );
+  }
+
+  /// Počet sérií z vnořeného `logged_sets(count)`.
+  ///
+  /// PostgREST vrací agregaci jako `[{"count": 12}]`. Bez vnořeného selectu
+  /// (detail tréninku, odpověď RPC) klíč chybí a počet je 0.
+  static int _parseSetCount(Object? loggedSets) {
+    if (loggedSets is! List || loggedSets.isEmpty) return 0;
+    final first = loggedSets.first;
+    if (first is Map && first['count'] is num) {
+      return (first['count'] as num).toInt();
+    }
+    return loggedSets.length;
   }
 
   Map<String, dynamic> toJson() => {
@@ -98,7 +90,7 @@ class LoggedSetModel {
     required this.setNumber,
     required this.reps,
     this.weight,
-    this.rpe,
+    this.exerciseOrder = 0,
     this.loggedAt,
   });
 
@@ -109,7 +101,7 @@ class LoggedSetModel {
   final int setNumber;
   final int reps;
   final double? weight;
-  final int? rpe;
+  final int exerciseOrder;
   final DateTime? loggedAt;
 
   factory LoggedSetModel.fromJson(Map<String, dynamic> json) {
@@ -121,7 +113,7 @@ class LoggedSetModel {
       setNumber: json['set_number'] as int,
       reps: json['reps'] as int,
       weight: (json['weight'] as num?)?.toDouble(),
-      rpe: json['rpe'] as int?,
+      exerciseOrder: json['exercise_order'] as int? ?? 0,
       loggedAt: json['logged_at'] != null
           ? DateTime.parse(json['logged_at'] as String)
           : null,
@@ -136,7 +128,7 @@ class LoggedSetModel {
         'set_number': setNumber,
         'reps': reps,
         if (weight != null) 'weight': weight,
-        if (rpe != null) 'rpe': rpe,
+        'exercise_order': exerciseOrder,
         if (loggedAt != null) 'logged_at': loggedAt!.toUtc().toIso8601String(),
       };
 
@@ -148,7 +140,7 @@ class LoggedSetModel {
         setNumber: setNumber,
         reps: reps,
         weight: weight,
-        rpe: rpe,
+        exerciseOrder: exerciseOrder,
         loggedAt: loggedAt,
       );
 
@@ -161,7 +153,7 @@ class LoggedSetModel {
       setNumber: entity.setNumber,
       reps: entity.reps,
       weight: entity.weight,
-      rpe: entity.rpe,
+      exerciseOrder: entity.exerciseOrder,
       loggedAt: entity.loggedAt,
     );
   }
@@ -174,8 +166,10 @@ class PersonalRecordModel {
     required this.userId,
     required this.exerciseId,
     required this.exerciseName,
-    this.maxWeight,
-    this.maxReps,
+    this.weight,
+    this.reps,
+    this.estimated1rm,
+    this.sessionId,
     required this.achievedAt,
   });
 
@@ -183,8 +177,10 @@ class PersonalRecordModel {
   final String userId;
   final String exerciseId;
   final String exerciseName;
-  final double? maxWeight;
-  final int? maxReps;
+  final double? weight;
+  final int? reps;
+  final double? estimated1rm;
+  final String? sessionId;
   final DateTime achievedAt;
 
   factory PersonalRecordModel.fromJson(Map<String, dynamic> json) {
@@ -193,8 +189,10 @@ class PersonalRecordModel {
       userId: json['user_id'] as String,
       exerciseId: json['exercise_id'] as String,
       exerciseName: json['exercise_name'] as String,
-      maxWeight: (json['max_weight'] as num?)?.toDouble(),
-      maxReps: json['max_reps'] as int?,
+      weight: (json['weight'] as num?)?.toDouble(),
+      reps: json['reps'] as int?,
+      estimated1rm: (json['estimated_1rm'] as num?)?.toDouble(),
+      sessionId: json['session_id'] as String?,
       achievedAt: DateTime.parse(json['achieved_at'] as String),
     );
   }
@@ -204,8 +202,10 @@ class PersonalRecordModel {
         userId: userId,
         exerciseId: exerciseId,
         exerciseName: exerciseName,
-        maxWeight: maxWeight,
-        maxReps: maxReps,
+        weight: weight,
+        reps: reps,
+        estimated1rm: estimated1rm,
+        sessionId: sessionId,
         achievedAt: achievedAt,
       );
 }
