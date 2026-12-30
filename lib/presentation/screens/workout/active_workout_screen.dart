@@ -1,23 +1,26 @@
+import 'dart:async';
 import 'dart:developer' as developer;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:gym_log/core/constants/app_colors.dart';
+import 'package:gym_log/core/constants/app_strings.dart';
+import 'package:gym_log/domain/entities/active_workout.dart';
+import 'package:gym_log/domain/entities/exercise.dart';
+import 'package:gym_log/domain/entities/routine.dart';
+import 'package:gym_log/presentation/providers/active_workout_provider.dart';
+import 'package:gym_log/presentation/providers/dependency_providers.dart';
+import 'package:gym_log/presentation/providers/history_provider.dart';
+import 'package:gym_log/presentation/providers/routine_provider.dart';
+import 'package:gym_log/presentation/providers/settings_provider.dart';
+import 'package:gym_log/presentation/providers/tips_provider.dart';
+import 'package:gym_log/presentation/screens/workout/widgets/workout_bottom_dock.dart';
+import 'package:gym_log/presentation/screens/workout/widgets/workout_exercise_card.dart';
+import 'package:gym_log/presentation/screens/workout/widgets/workout_header.dart';
+import 'package:gym_log/presentation/screens/workout/widgets/workout_pr_banner.dart';
+import 'package:gym_log/presentation/screens/workout/widgets/workout_summary_sheet.dart';
+import 'package:gym_log/presentation/widgets/start_workout.dart';
 import 'package:lucide_icons/lucide_icons.dart';
-
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_strings.dart';
-import '../../../core/utils/duration_formatter.dart';
-import '../../../core/utils/weight_formatter.dart';
-import '../../../domain/entities/active_workout.dart';
-import '../../providers/active_workout_provider.dart';
-import '../../providers/dependency_providers.dart';
-import '../../providers/history_provider.dart';
-import '../../providers/settings_provider.dart';
-import '../../widgets/exercise_thumbnail.dart';
-import '../../widgets/section_header.dart';
-import 'widgets/workout_set_row.dart';
-import 'widgets/workout_summary_sheet.dart';
 
 /// Obrazovka běžícího tréninku: všechny cviky jako tabulky sérií,
 /// aktuální cvik rozbalený, dole pauza a tlačítko pro další sérii.
@@ -35,8 +38,9 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
     with WidgetsBindingObserver {
   bool _isFinishing = false;
 
-  /// Cviky, které si uživatel ručně rozbalil (kromě aktuálního).
-  final Set<int> _expanded = {};
+  /// ID cviků, které si uživatel ručně rozbalil (kromě aktuálního).
+  /// Podle ID, ne pozice — cviky jde během tréninku přeřadit.
+  final Set<String> _expanded = {};
 
   @override
   void initState() {
@@ -46,41 +50,10 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
   }
 
   Future<void> _checkDraftRestore() async {
-    final state = ref.read(activeWorkoutProvider);
-    if (state != null) return;
-
-    final restore = await ref.read(restoreWorkoutDraftProvider.future);
-    final draft = await restore();
-    if (draft == null || !mounted) return;
-
-    final shouldRestore = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text(AppStrings.restoreDraft),
-        content: const Text(AppStrings.restoreDraftMessage),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text(AppStrings.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text(AppStrings.restore),
-          ),
-        ],
-      ),
-    );
-
-    if (shouldRestore == true) {
-      ref.read(activeWorkoutProvider.notifier).restore(draft.state);
-      return;
-    }
-
-    // Odmítnutý draft je potřeba zahodit, jinak se dialog objeví znovu
-    // při každém dalším vstupu na obrazovku.
-    final repo = await ref.read(workoutRepositoryProvider.future);
-    await repo.clearDraft();
-    if (mounted) context.go('/home');
+    // Obrazovka otevřená přímo (odkaz, obnovení stránky) bez běžícího
+    // tréninku — nabídne koncept, jinak se vrátí domů.
+    final restored = await offerDraftRestore(context, ref);
+    if (restored == false && mounted) context.go('/home');
   }
 
   @override
@@ -101,17 +74,36 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
     // Dvojí odeslání by poslalo stejné série dvakrát.
     if (_isFinishing) return;
 
+    if (ref.read(activeWorkoutProvider) == null) return;
+
+    // Rutina kvůli otázce, jestli změny pořadí a cviků uložit i do ní.
+    // Načítá se ze sítě — mezitím se na tlačítku točí kolečko.
+    setState(() => _isFinishing = true);
+    final routine =
+        await _loadRoutine(ref.read(activeWorkoutProvider)?.routineId);
+    if (!mounted) return;
+    setState(() => _isFinishing = false);
     final state = ref.read(activeWorkoutProvider);
     if (state == null) return;
+    final offerSaveToRoutine =
+        routine != null && state.structureDiffersFrom(routine);
 
-    // null = uživatel se vrátil k tréninku, jinak poznámka (i prázdná).
-    final notes = await showModalBottomSheet<String>(
+    // null = uživatel se vrátil k tréninku.
+    final result = await showModalBottomSheet<WorkoutSummaryResult>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => WorkoutSummarySheet(state: state),
+      builder: (_) => WorkoutSummarySheet(
+        state: state,
+        offerSaveToRoutine: offerSaveToRoutine,
+      ),
     );
 
-    if (notes == null || !mounted) return;
+    if (result == null || !mounted) return;
+
+    if (result.discard) {
+      await _discardWorkout();
+      return;
+    }
 
     final user = ref.read(currentUserProvider);
     if (user == null) {
@@ -122,7 +114,12 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
     setState(() => _isFinishing = true);
     try {
       final finish = await ref.read(finishWorkoutProvider.future);
-      await finish(state: state, userId: user.id, notes: notes);
+      await finish(
+        state: state,
+        userId: user.id,
+        notes: result.notes,
+        durationSeconds: result.durationSeconds,
+      );
     } catch (e, st) {
       developer.log('finishWorkout failed', error: e, stackTrace: st);
       // Trénink zůstává v paměti i v draftu, takže o něj uživatel nepřijde.
@@ -133,17 +130,75 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
       return;
     }
 
+    // Trénink je uložený: hned zastavit časovače a smazat koncept, aby ho
+    // autosave během úpravy rutiny nezapsal znovu a aplikace ho po
+    // restartu nenabídla k obnovení. (discard = clear + smazání konceptu
+    // po doběhnutí rozjetého zápisu; poznámky ke cvikům se uloží.)
+    try {
+      await ref.read(activeWorkoutProvider.notifier).discard();
+    } catch (e, st) {
+      developer.log(
+        'draft cleanup after finish failed',
+        error: e,
+        stackTrace: st,
+      );
+    }
+
+    // Úprava rutiny je až druhý krok a její selhání
+    // už uložený trénink neohrozí.
+    if (result.saveToRoutine && routine != null) {
+      try {
+        final repo = await ref.read(routineRepositoryProvider.future);
+        await repo.updateRoutine(state.applyStructureTo(routine));
+        ref
+          ..invalidate(routinesProvider)
+          ..invalidate(routineByIdProvider(routine.id));
+      } catch (e, st) {
+        developer.log('updateRoutine failed', error: e, stackTrace: st);
+        _showError(AppStrings.errorRoutineNotUpdated);
+      }
+    }
+
     ref.read(activeWorkoutProvider.notifier).clear();
     // Po dokončení jsou zastaralé všechny přehledy, nejen historie.
     ref
-      ..invalidate(workoutHistoryProvider)
+      ..invalidate(historyMonthProvider)
       ..invalidate(lastWorkoutProvider)
       ..invalidate(workoutsThisWeekProvider)
       ..invalidate(personalRecordsProvider)
+      ..invalidate(recordCountBySessionProvider)
       ..invalidate(personalRecordCountProvider)
       ..invalidate(profileStatsProvider);
 
     if (mounted) context.go('/home');
+  }
+
+  /// Zahodí trénink — na server nic nejde, smaže se i koncept.
+  Future<void> _discardWorkout() async {
+    try {
+      await ref.read(activeWorkoutProvider.notifier).discard();
+    } catch (e, st) {
+      // Trénink už v paměti není; nesmazaný koncept jen nabídne obnovení.
+      developer.log('discard workout failed', error: e, stackTrace: st);
+    }
+    if (mounted) context.go('/home');
+  }
+
+  /// Rutina, ze které trénink vznikl; null, když už neexistuje nebo
+  /// se nedá načíst (otázka na uložení změn se pak nezobrazí).
+  Future<Routine?> _loadRoutine(String? routineId) async {
+    if (routineId == null || routineId.isEmpty) return null;
+    try {
+      final repo = await ref.read(routineRepositoryProvider.future);
+      // Pomalá síť nesmí dokončení tréninku zdržet — bez rutiny se jen
+      // nezobrazí otázka na uložení změn.
+      return await repo
+          .getRoutineById(routineId)
+          .timeout(const Duration(seconds: 5));
+    } catch (e, st) {
+      developer.log('getRoutineById failed', error: e, stackTrace: st);
+      return null;
+    }
   }
 
   void _showError(String message) {
@@ -205,21 +260,21 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _Header(
+                  WorkoutHeader(
                     isFinishing: _isFinishing,
                     onFinish: _finishWorkout,
                   ),
                   Expanded(
                     child: _ExerciseList(
                       expanded: _expanded,
-                      onToggleExpanded: (i) => setState(() {
-                        _expanded.contains(i)
-                            ? _expanded.remove(i)
-                            : _expanded.add(i);
+                      onToggleExpanded: (id) => setState(() {
+                        _expanded.contains(id)
+                            ? _expanded.remove(id)
+                            : _expanded.add(id);
                       }),
                     ),
                   ),
-                  _BottomDock(
+                  WorkoutBottomDock(
                     onFinish: _isFinishing ? null : _finishWorkout,
                   ),
                 ],
@@ -232,90 +287,50 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
   }
 }
 
-/// První nedokončená série v pořadí tréninku. `null` = vše odcvičeno.
-({int exercise, int set})? _nextSet(List<ActiveExercise> exercises) {
-  for (var e = 0; e < exercises.length; e++) {
-    final sets = exercises[e].sets;
-    for (var s = 0; s < sets.length; s++) {
-      if (!sets[s].isCompleted) return (exercise: e, set: s);
-    }
-  }
-  return null;
-}
+/// Nápověda ke gestu odebrání série. Zavře se tlačítkem nebo prvním
+/// skutečným přejetím (viz WorkoutExerciseCard).
+class _SwipeTip extends StatelessWidget {
+  const _SwipeTip({required this.onDismiss});
 
-/// Zpět · název rutiny a velký čas · Ukončit.
-///
-/// Sleduje jen čas a název — překresluje se každou sekundu, zbytek ne.
-class _Header extends ConsumerWidget {
-  const _Header({required this.isFinishing, required this.onFinish});
-
-  final bool isFinishing;
-  final VoidCallback onFinish;
+  final VoidCallback onDismiss;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final name =
-        ref.watch(activeWorkoutProvider.select((s) => s?.routineName)) ?? '';
-    final elapsed =
-        ref.watch(activeWorkoutProvider.select((s) => s?.elapsedSeconds)) ?? 0;
-    final danger = AppColors.dangerFor(isDark);
-
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 8, 20, 8),
-      child: Row(
-        children: [
-          IconButton(
-            icon: const Icon(Icons.arrow_back),
-            tooltip: AppStrings.back,
-            onPressed: () => context.pop(),
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
+        decoration: BoxDecoration(
+          color: AppColors.primary.withValues(alpha: isDark ? 0.1 : 0.3),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: AppColors.primary.withValues(alpha: isDark ? 0.3 : 0.6),
           ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name.toUpperCase(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall?.copyWith(fontSize: 11),
-                ),
-                Text(
-                  formatDurationHms(elapsed),
-                  style: theme.textTheme.headlineLarge?.copyWith(
-                    fontSize: 30,
-                    height: 1.1,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ],
+        ),
+        child: Row(
+          children: [
+            Icon(
+              LucideIcons.moveLeft,
+              size: 18,
+              color: AppColors.readableAccent(isDark),
             ),
-          ),
-          OutlinedButton(
-            onPressed: isFinishing ? null : onFinish,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: danger,
-              side: BorderSide(color: danger.withValues(alpha: 0.45)),
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              minimumSize: const Size(0, 40),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(11),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                AppStrings.swipeTip,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.textTheme.titleMedium?.color,
+                ),
               ),
             ),
-            child: isFinishing
-                ? SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: danger,
-                    ),
-                  )
-                : const Text(AppStrings.endWorkout),
-          ),
-        ],
+            TextButton(
+              onPressed: onDismiss,
+              child: const Text(AppStrings.gotIt),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -328,8 +343,8 @@ class _ExerciseList extends ConsumerWidget {
     required this.onToggleExpanded,
   });
 
-  final Set<int> expanded;
-  final ValueChanged<int> onToggleExpanded;
+  final Set<String> expanded;
+  final ValueChanged<String> onToggleExpanded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -340,385 +355,47 @@ class _ExerciseList extends ConsumerWidget {
         ref.watch(activeWorkoutProvider.select((s) => s?.newPrSetIds)) ??
             const <String>{};
     final useLbs = ref.watch(settingsProvider).value?.useLbs ?? false;
-    final next = _nextSet(exercises);
+    final showSwipeTip =
+        ref.watch(swipeTipProvider) && exercises.any((e) => e.sets.isNotEmpty);
+    final next = nextIncompleteSet(exercises);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
       children: [
-        _PrBanner(exercises: exercises, prIds: prIds, useLbs: useLbs),
+        WorkoutPrBanner(exercises: exercises, prIds: prIds, useLbs: useLbs),
+        if (showSwipeTip)
+          _SwipeTip(onDismiss: ref.read(swipeTipProvider.notifier).dismiss),
         for (var i = 0; i < exercises.length; i++)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: _ExerciseBlock(
-              key: ValueKey(exercises[i].exerciseId + i.toString()),
+            child: WorkoutExerciseCard(
+              key: ValueKey(exercises[i].id),
               index: i,
+              exerciseCount: exercises.length,
               exercise: exercises[i],
               isCurrent: next?.exercise == i,
               currentSet: next?.exercise == i ? next!.set : null,
-              expanded: next?.exercise == i || expanded.contains(i),
+              expanded:
+                  next?.exercise == i || expanded.contains(exercises[i].id),
               useLbs: useLbs,
-              onToggleExpanded: () => onToggleExpanded(i),
+              onToggleExpanded: () => onToggleExpanded(exercises[i].id),
             ),
           ),
+        OutlinedButton.icon(
+          onPressed: () => _addExercise(context, ref),
+          icon: const Icon(LucideIcons.plus, size: 18),
+          label: const Text(AppStrings.addExercise),
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+          ),
+        ),
       ],
     );
   }
-}
 
-class _PrBanner extends StatelessWidget {
-  const _PrBanner({
-    required this.exercises,
-    required this.prIds,
-    required this.useLbs,
-  });
-
-  final List<ActiveExercise> exercises;
-  final Set<String> prIds;
-  final bool useLbs;
-
-  @override
-  Widget build(BuildContext context) {
-    if (prIds.isEmpty) return const SizedBox.shrink();
-
-    // Poslední série s rekordem v pořadí tréninku.
-    String? text;
-    for (final e in exercises) {
-      for (final s in e.sets) {
-        if (prIds.contains(s.id)) {
-          final value = s.weight != null
-              ? formatWeight(s.weight, useLbs: useLbs)
-              : '${s.reps} opak.';
-          text = '${AppStrings.newRecord} — ${e.exerciseName} $value';
-        }
-      }
-    }
-    if (text == null) return const SizedBox.shrink();
-
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final ink = isDark ? AppColors.primary : AppColors.accentInkStrong;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
-        decoration: BoxDecoration(
-          color: AppColors.primary.withValues(alpha: isDark ? 0.1 : 0.3),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: isDark
-                ? AppColors.primary.withValues(alpha: 0.35)
-                : const Color(0xFFA9C94A),
-          ),
-        ),
-        child: Row(
-          children: [
-            Icon(LucideIcons.trophy, size: 16, color: ink),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                text,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: ink,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Karta cviku: hlavička s průběhem, po rozbalení tabulka sérií.
-class _ExerciseBlock extends ConsumerWidget {
-  const _ExerciseBlock({
-    required this.index,
-    required this.exercise,
-    required this.isCurrent,
-    required this.currentSet,
-    required this.expanded,
-    required this.useLbs,
-    required this.onToggleExpanded,
-    super.key,
-  });
-
-  final int index;
-  final ActiveExercise exercise;
-  final bool isCurrent;
-  final int? currentSet;
-  final bool expanded;
-  final bool useLbs;
-  final VoidCallback onToggleExpanded;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final notifier = ref.read(activeWorkoutProvider.notifier);
-    final done = exercise.sets.where((s) => s.isCompleted).length;
-    final total = exercise.sets.length;
-    final allDone = total > 0 && done == total;
-
-    final status = allDone
-        ? AppStrings.exerciseDone
-        : isCurrent
-            ? 'Probíhá · $done z $total sérií'
-            : '$done z $total sérií';
-
-    return AppCard(
-      highlighted: isCurrent,
-      padding: EdgeInsets.zero,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          InkWell(
-            // Aktuální cvik je rozbalený vždy, sbalit jde jen ostatní.
-            onTap: isCurrent ? null : onToggleExpanded,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
-              child: Row(
-                children: [
-                  ExerciseThumbnail(
-                    gifUrl: exercise.exerciseGifUrl ?? '',
-                    width: 46,
-                    height: 46,
-                    animated: false,
-                    borderRadius: BorderRadius.circular(13),
-                    iconSize: 20,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          exercise.exerciseName,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          status,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: isCurrent || allDone
-                                ? AppColors.readableAccent(isDark)
-                                : null,
-                            fontWeight:
-                                isCurrent ? FontWeight.w600 : FontWeight.w400,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (allDone)
-                    Icon(
-                      Icons.check_circle,
-                      color: AppColors.readableAccent(isDark),
-                    )
-                  else if (!isCurrent)
-                    Icon(
-                      expanded ? Icons.expand_less : Icons.expand_more,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                ],
-              ),
-            ),
-          ),
-          if (expanded) ...[
-            Divider(
-              height: 1,
-              color: isDark ? AppColors.outline : AppColors.lightOutline,
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 10, 4),
-              child: Column(
-                children: [
-                  WorkoutSetHeader(useLbs: useLbs),
-                  const SizedBox(height: 6),
-                  for (var s = 0; s < exercise.sets.length; s++)
-                    WorkoutSetRow(
-                      key: ValueKey(exercise.sets[s].id),
-                      set: exercise.sets[s],
-                      useLbs: useLbs,
-                      isCurrent: s == currentSet,
-                      onWeightChanged: (kg) => notifier.updateSet(
-                        exerciseIndex: index,
-                        setIndex: s,
-                        weight: kg,
-                      ),
-                      onRepsChanged: (reps) => notifier.updateSet(
-                        exerciseIndex: index,
-                        setIndex: s,
-                        reps: reps,
-                      ),
-                      onToggle: () => notifier.completeSet(
-                        exerciseIndex: index,
-                        setIndex: s,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
-                child: TextButton.icon(
-                  onPressed: () => notifier.addSet(index),
-                  icon: const Icon(LucideIcons.plus, size: 16),
-                  label: const Text(AppStrings.addSet),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// Spodní část: pauza (když běží) a hlavní tlačítko.
-class _BottomDock extends ConsumerWidget {
-  const _BottomDock({required this.onFinish});
-
-  final VoidCallback? onFinish;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final exercises =
-        ref.watch(activeWorkoutProvider.select((s) => s?.exercises)) ??
-            const <ActiveExercise>[];
-    final rest = ref.watch(activeWorkoutProvider.select((s) => s?.restTimer));
-    final notifier = ref.read(activeWorkoutProvider.notifier);
-    final next = _nextSet(exercises);
-    final resting = rest != null && (rest.isRunning || rest.secondsLeft > 0);
-
-    String buttonLabel() {
-      if (next == null) return AppStrings.finishWorkout.toUpperCase();
-      final set = exercises[next.exercise].sets[next.set];
-      return 'HOTOVÁ SÉRIE ${set.setNumber}';
-    }
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.background : AppColors.lightBackground,
-        border: Border(
-          top: BorderSide(
-            color: isDark ? AppColors.outline : AppColors.lightOutline,
-          ),
-        ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (resting) ...[
-            _RestPanel(rest: rest),
-            const SizedBox(height: 12),
-          ],
-          SizedBox(
-            height: 56,
-            child: FilledButton(
-              onPressed: next == null
-                  ? onFinish
-                  : () => notifier.completeSet(
-                        exerciseIndex: next.exercise,
-                        setIndex: next.set,
-                      ),
-              child: Text(buttonLabel()),
-            ),
-          ),
-          if (next != null && !resting)
-            TextButton(
-              onPressed: notifier.startRestManually,
-              child: const Text(AppStrings.startRest),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Pauza: zbývající čas, ukazatel a úpravy.
-class _RestPanel extends ConsumerWidget {
-  const _RestPanel({required this.rest});
-
-  final RestTimerState rest;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final accent = AppColors.readableAccent(isDark);
-    final notifier = ref.read(activeWorkoutProvider.notifier);
-    final total = rest.defaultDuration > rest.secondsLeft
-        ? rest.defaultDuration
-        : (rest.secondsLeft == 0 ? 1 : rest.secondsLeft);
-    final m = rest.secondsLeft ~/ 60;
-    final s = (rest.secondsLeft % 60).toString().padLeft(2, '0');
-
-    return Semantics(
-      label: 'Pauza, zbývá $m minut $s sekund',
-      child: AppCard(
-        padding: const EdgeInsets.fromLTRB(16, 12, 8, 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Text(AppStrings.restTimer, style: theme.textTheme.bodyMedium),
-                const Spacer(),
-                Text(
-                  '$m:$s',
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    color: accent,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-                const SizedBox(width: 8),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(3),
-                child: LinearProgressIndicator(
-                  value: rest.secondsLeft / total,
-                  minHeight: 5,
-                  color: isDark ? AppColors.primary : AppColors.accentInk,
-                ),
-              ),
-            ),
-            Row(
-              children: [
-                TextButton(
-                  onPressed: () => notifier.adjustRest(-15),
-                  child: const Text('−15 s'),
-                ),
-                TextButton(
-                  onPressed: () => notifier.adjustRest(15),
-                  child: const Text('+15 s'),
-                ),
-                const Spacer(),
-                TextButton(
-                  onPressed: notifier.skipRest,
-                  style: TextButton.styleFrom(
-                    foregroundColor: theme.colorScheme.onSurface,
-                  ),
-                  child: const Text(AppStrings.skip),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
+  Future<void> _addExercise(BuildContext context, WidgetRef ref) async {
+    final picked = await context.push<Exercise>('/pick-exercise');
+    if (picked == null) return;
+    ref.read(activeWorkoutProvider.notifier).addExercise(picked);
   }
 }

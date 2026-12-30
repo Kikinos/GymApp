@@ -1,6 +1,6 @@
-import '../entities/active_workout.dart';
-import '../entities/routine.dart';
-import '../repositories/workout_repository.dart';
+import 'package:gym_log/domain/entities/active_workout.dart';
+import 'package:gym_log/domain/entities/routine.dart';
+import 'package:gym_log/domain/repositories/workout_repository.dart';
 
 /// Starts a new workout session from a routine.
 class StartWorkout {
@@ -12,9 +12,8 @@ class StartWorkout {
     required String userId,
     required Routine routine,
   }) async {
-    final exercises = routine.exercises
-        .map((e) => e.toActiveExercise())
-        .toList();
+    final exercises =
+        routine.exercises.map((e) => e.toActiveExercise()).toList();
 
     final session = await _repository.startWorkout(
       userId: userId,

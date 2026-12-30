@@ -15,6 +15,19 @@ subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
+// isar_flutter_libs 3.1.0 (už neudržovaná) nemá v build.gradle namespace,
+// který AGP 8 vyžaduje, a kompiluje proti starému SDK 30. Doplní se tu,
+// dřív než AGP z knihovny vytvoří varianty sestavení.
+subprojects {
+    if (name == "isar_flutter_libs") {
+        afterEvaluate {
+            extensions.configure<com.android.build.gradle.LibraryExtension>("android") {
+                if (namespace == null) namespace = "dev.isar.isar_flutter_libs"
+                compileSdk = 36
+            }
+        }
+    }
+}
 subprojects {
     project.evaluationDependsOn(":app")
 }

@@ -1,23 +1,52 @@
+import 'dart:async';
+import 'dart:developer' as developer;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:gym_log/core/constants/app_colors.dart';
+import 'package:gym_log/core/constants/app_strings.dart';
+import 'package:gym_log/core/theme/app_decorations.dart';
+import 'package:gym_log/core/utils/czech_plural.dart';
+import 'package:gym_log/core/utils/duration_formatter.dart';
+import 'package:gym_log/domain/entities/routine.dart';
+import 'package:gym_log/presentation/providers/active_workout_provider.dart';
+import 'package:gym_log/presentation/providers/routine_provider.dart';
+import 'package:gym_log/presentation/widgets/app_background.dart';
+import 'package:gym_log/presentation/widgets/start_workout.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
-import '../../core/constants/app_colors.dart';
-import '../../core/constants/app_strings.dart';
-import '../../core/theme/app_decorations.dart';
-import '../../core/utils/duration_formatter.dart';
-import '../../domain/entities/routine.dart';
-import '../providers/active_workout_provider.dart';
-import '../providers/routine_provider.dart';
-import 'app_background.dart';
-import 'start_workout.dart';
-
 /// Main shell with bottom navigation and inline center workout action.
-class MainShell extends ConsumerWidget {
+class MainShell extends ConsumerStatefulWidget {
   const MainShell({required this.child, super.key});
 
   final Widget child;
+
+  @override
+  ConsumerState<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends ConsumerState<MainShell> {
+  Widget get child => widget.child;
+
+  @override
+  void initState() {
+    super.initState();
+    // Po zabití aplikace nebo obnovení stránky zůstal trénink jen jako
+    // koncept — nabídne se hned po přihlášení.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _offerRestore());
+  }
+
+  Future<void> _offerRestore() async {
+    try {
+      final restored = await offerDraftRestore(context, ref);
+      if (!mounted || !(restored ?? false)) return;
+      final state = ref.read(activeWorkoutProvider);
+      if (state != null) unawaited(context.push('/workout/${state.sessionId}'));
+    } catch (e, st) {
+      developer.log('draft restore offer failed', error: e, stackTrace: st);
+    }
+  }
 
   static const _routes = ['/home', '/routines', '/history', '/profile'];
 
@@ -27,12 +56,13 @@ class MainShell extends ConsumerWidget {
     if (location.startsWith('/routines')) return 1;
     if (location.startsWith('/history')) return 2;
     if (location.startsWith('/profile')) return 3;
-    if (location.startsWith('/exercises')) return 0;
+    // Katalog se otevírá z obrazovky Rutiny.
+    if (location.startsWith('/exercises')) return 1;
     return 0;
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final index = _currentIndex(context);
 
     return Scaffold(
@@ -61,14 +91,18 @@ class MainShell extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
   ) async {
-    final routines = await ref.read(routinesProvider.future);
+    // Rutiny čekající na smazání (snackbar „Zpět“) se nenabízí.
+    final hiddenIds = ref.read(hiddenRoutineIdsProvider);
+    final routines = (await ref.read(routinesProvider.future))
+        .where((r) => !hiddenIds.contains(r.id))
+        .toList();
     if (!context.mounted) return;
 
     if (routines.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Nejdříve vytvořte rutinu.')),
+        const SnackBar(content: Text(AppStrings.createRoutineFirst)),
       );
-      context.push('/routines/new');
+      unawaited(context.push('/routines/new'));
       return;
     }
 
@@ -353,6 +387,10 @@ class _RoutinePickerSheet extends StatelessWidget {
 
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      // S mnoha rutinami se seznam posouvá, místo aby přetekl.
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.8,
+      ),
       decoration: AppDecorations.glowCard(isDark),
       child: SafeArea(
         top: false,
@@ -397,21 +435,36 @@ class _RoutinePickerSheet extends StatelessWidget {
               color: (isDark ? AppColors.outline : AppColors.lightOutline)
                   .withValues(alpha: 0.6),
             ),
-            ...routines.indexed.map(
-              (entry) => ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-                leading: Text(
-                  (entry.$1 + 1).toString().padLeft(2, '0'),
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: AppColors.readableAccent(isDark),
-                        fontWeight: FontWeight.w700,
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  ...routines.indexed.map(
+                    (entry) => ListTile(
+                      contentPadding:
+                          const EdgeInsets.symmetric(horizontal: 20),
+                      leading: Text(
+                        (entry.$1 + 1).toString().padLeft(2, '0'),
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                              color: AppColors.readableAccent(isDark),
+                              fontWeight: FontWeight.w700,
+                            ),
                       ),
-                ),
-                minLeadingWidth: 24,
-                title: Text(entry.$2.name),
-                subtitle: Text('${entry.$2.exercises.length} cviků'),
-                trailing: const Icon(LucideIcons.chevronRight, size: 18),
-                onTap: () => Navigator.pop(context, entry.$2),
+                      minLeadingWidth: 24,
+                      title: Text(entry.$2.name),
+                      subtitle: Text(
+                        czechPlural(
+                          entry.$2.exercises.length,
+                          'cvik',
+                          'cviky',
+                          'cviků',
+                        ),
+                      ),
+                      trailing: const Icon(LucideIcons.chevronRight, size: 18),
+                      onTap: () => Navigator.pop(context, entry.$2),
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 8),

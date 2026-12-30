@@ -1,7 +1,7 @@
-import '../../domain/entities/active_workout.dart';
-import '../../domain/entities/profile.dart';
-import '../../domain/repositories/profile_repository.dart';
-import '../datasources/supabase/supabase_auth_datasource.dart';
+import 'package:gym_log/data/datasources/supabase/supabase_auth_datasource.dart';
+import 'package:gym_log/domain/entities/active_workout.dart';
+import 'package:gym_log/domain/entities/profile.dart';
+import 'package:gym_log/domain/repositories/profile_repository.dart';
 
 /// Profile repository implementation.
 class ProfileRepositoryImpl implements ProfileRepository {

@@ -4,17 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:gym_log/core/constants/app_colors.dart';
+import 'package:gym_log/core/constants/app_strings.dart';
+import 'package:gym_log/domain/entities/exercise.dart';
+import 'package:gym_log/domain/entities/routine.dart';
+import 'package:gym_log/presentation/providers/dependency_providers.dart';
+import 'package:gym_log/presentation/providers/routine_provider.dart';
+import 'package:gym_log/presentation/screens/routines/widgets/routine_exercise_plan_card.dart';
+import 'package:gym_log/presentation/widgets/error_view.dart';
+import 'package:gym_log/presentation/widgets/section_header.dart';
 import 'package:uuid/uuid.dart';
-
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_strings.dart';
-import '../../../domain/entities/exercise.dart';
-import '../../../domain/entities/routine.dart';
-import '../../providers/dependency_providers.dart';
-import '../../providers/routine_provider.dart';
-import '../../widgets/error_view.dart';
-import '../../widgets/section_header.dart';
-import 'widgets/routine_exercise_plan_card.dart';
 
 /// Vytvoření a úprava rutiny.
 class RoutineEditorScreen extends ConsumerStatefulWidget {
@@ -120,11 +119,15 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
 
       if (widget.routineId != null) {
         final existing = await repo.getRoutineById(widget.routineId!);
-        if (existing != null) {
-          await repo.updateRoutine(
-            existing.copyWith(name: name, exercises: exercises, updatedAt: now),
-          );
+        // Rutina mezitím zmizela (smazaná jinde, offline bez kopie) —
+        // úpravy se nesmí tiše zahodit, uživatel zůstane v editoru.
+        if (existing == null) {
+          _showMessage(AppStrings.routineNotFound);
+          return;
         }
+        await repo.updateRoutine(
+          existing.copyWith(name: name, exercises: exercises, updatedAt: now),
+        );
       } else {
         await repo.createRoutine(
           Routine(

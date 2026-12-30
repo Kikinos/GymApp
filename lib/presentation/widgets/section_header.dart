@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../core/constants/app_colors.dart';
+import 'package:gym_log/core/constants/app_colors.dart';
 
 /// Nadpis s limetkovou tečkou na konci („Rutiny.").
 class DotTitle extends StatelessWidget {

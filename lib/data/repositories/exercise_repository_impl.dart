@@ -1,6 +1,6 @@
-import '../../domain/entities/exercise.dart';
-import '../../domain/repositories/exercise_repository.dart';
-import '../datasources/remote/exercise_db_datasource.dart';
+import 'package:gym_log/data/datasources/remote/exercise_db_datasource.dart';
+import 'package:gym_log/domain/entities/exercise.dart';
+import 'package:gym_log/domain/repositories/exercise_repository.dart';
 
 /// Exercise catalog repository implementation.
 class ExerciseRepositoryImpl implements ExerciseRepository {

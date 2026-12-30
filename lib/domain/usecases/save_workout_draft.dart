@@ -1,5 +1,5 @@
-import '../entities/active_workout.dart';
-import '../repositories/workout_repository.dart';
+import 'package:gym_log/domain/entities/active_workout.dart';
+import 'package:gym_log/domain/repositories/workout_repository.dart';
 
 /// Saves active workout draft to local storage.
 class SaveWorkoutDraft {

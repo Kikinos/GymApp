@@ -1,26 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-
-import '../../presentation/providers/dependency_providers.dart';
-import '../../presentation/screens/auth/auth_loading_screen.dart';
-import '../../presentation/screens/auth/login_screen.dart';
-import '../../presentation/screens/auth/onboarding_screen.dart';
-import '../../presentation/screens/auth/register_screen.dart';
-import '../../presentation/screens/exercises/exercise_detail_screen.dart';
-import '../../presentation/screens/exercises/exercises_screen.dart';
-import '../../presentation/screens/history/history_screen.dart';
-import '../../presentation/screens/history/session_detail_screen.dart';
-import '../../presentation/screens/home/home_screen.dart';
-import '../../presentation/screens/profile/profile_screen.dart';
-import '../../presentation/screens/routines/routine_detail_screen.dart';
-import '../../presentation/screens/routines/routine_editor_screen.dart';
-import '../../presentation/screens/routines/exercise_picker_screen.dart';
-import '../../presentation/screens/routines/routines_screen.dart';
-import '../../presentation/screens/workout/active_workout_screen.dart';
-import '../../presentation/widgets/main_shell.dart';
-import 'go_router_refresh.dart';
+import 'package:gym_log/presentation/providers/dependency_providers.dart';
+import 'package:gym_log/presentation/router/go_router_refresh.dart';
+import 'package:gym_log/presentation/screens/auth/auth_loading_screen.dart';
+import 'package:gym_log/presentation/screens/auth/login_screen.dart';
+import 'package:gym_log/presentation/screens/auth/onboarding_screen.dart';
+import 'package:gym_log/presentation/screens/auth/register_screen.dart';
+import 'package:gym_log/presentation/screens/exercises/exercise_detail_screen.dart';
+import 'package:gym_log/presentation/screens/exercises/exercises_screen.dart';
+import 'package:gym_log/presentation/screens/history/history_screen.dart';
+import 'package:gym_log/presentation/screens/history/session_detail_screen.dart';
+import 'package:gym_log/presentation/screens/home/home_screen.dart';
+import 'package:gym_log/presentation/screens/profile/profile_screen.dart';
+import 'package:gym_log/presentation/screens/routines/exercise_picker_screen.dart';
+import 'package:gym_log/presentation/screens/routines/routine_detail_screen.dart';
+import 'package:gym_log/presentation/screens/routines/routine_editor_screen.dart';
+import 'package:gym_log/presentation/screens/routines/routines_screen.dart';
+import 'package:gym_log/presentation/screens/workout/active_workout_screen.dart';
+import 'package:gym_log/presentation/widgets/main_shell.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -41,23 +39,20 @@ final onboardingRequiredProvider = FutureProvider<bool>((ref) async {
 /// GoRouter provider with auth guards and refresh on auth changes.
 final routerProvider = Provider<GoRouter>((ref) {
   final authRepo = ref.watch(authRepositoryProvider);
-  final refreshListenable = GoRouterRefreshStream(authRepo.authStateChanges);
-  ref.onDispose(refreshListenable.dispose);
-
-  // Re-run redirects when onboarding status is resolved.
-  ref.listen(onboardingRequiredProvider, (_, __) {
-    refreshListenable.refresh();
-  });
+  final refreshListenable = GoRouterRefreshStream(authRepo.userChanges);
+  ref
+    ..onDispose(refreshListenable.dispose)
+    // Re-run redirects when onboarding status is resolved.
+    ..listen(onboardingRequiredProvider, (_, __) {
+      refreshListenable.refresh();
+    });
 
   return GoRouter(
     navigatorKey: _rootNavigatorKey,
-    initialLocation: Supabase.instance.client.auth.currentSession != null
-        ? '/loading'
-        : '/login',
+    initialLocation: authRepo.isAuthenticated ? '/loading' : '/login',
     refreshListenable: refreshListenable,
     redirect: (context, state) {
-      final session = Supabase.instance.client.auth.currentSession;
-      final isLoggedIn = session != null;
+      final isLoggedIn = authRepo.isAuthenticated;
       final location = state.matchedLocation;
 
       // Not logged in — only auth screens allowed.
@@ -114,6 +109,26 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/pick-exercise',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => const ExercisePickerScreen(),
+      ),
+      // Detail cviku z rutiny, tréninku a historie — přes celou obrazovku,
+      // aby šel otevřít i z běžícího tréninku mimo spodní lištu.
+      GoRoute(
+        path: '/exercise/:exerciseId',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => ExerciseDetailScreen(
+          exerciseId: state.pathParameters['exerciseId']!,
+        ),
+      ),
+      // Detail tréninku nad celou obrazovkou pro místa mimo spodní lištu
+      // (historie cviku na `/exercise/:id`). Push shellové `/history/:id`
+      // z kořenové trasy by založil druhou kopii shellu se stejným
+      // GlobalKey navigátoru.
+      GoRoute(
+        path: '/session/:sessionId',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => SessionDetailScreen(
+          sessionId: state.pathParameters['sessionId']!,
+        ),
       ),
       ShellRoute(
         builder: (context, state, child) => MainShell(child: child),

@@ -3,16 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:gym_log/core/constants/app_colors.dart';
+import 'package:gym_log/core/constants/app_strings.dart';
+import 'package:gym_log/domain/entities/exercise.dart';
+import 'package:gym_log/presentation/providers/exercise_provider.dart';
+import 'package:gym_log/presentation/widgets/error_view.dart';
+import 'package:gym_log/presentation/widgets/exercise_filter_panel.dart';
+import 'package:gym_log/presentation/widgets/exercise_labels.dart';
+import 'package:gym_log/presentation/widgets/exercise_thumbnail.dart';
 import 'package:lucide_icons/lucide_icons.dart';
-
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_strings.dart';
-import '../../../domain/entities/exercise.dart';
-import '../../providers/exercise_provider.dart';
-import '../../widgets/error_view.dart';
-import '../../widgets/exercise_filter_panel.dart';
-import '../../widgets/exercise_labels.dart';
-import '../../widgets/exercise_thumbnail.dart';
 
 /// Full-screen exercise picker with filters (returns [Exercise] via pop).
 class ExercisePickerScreen extends ConsumerStatefulWidget {
@@ -24,14 +23,17 @@ class ExercisePickerScreen extends ConsumerStatefulWidget {
 }
 
 class _ExercisePickerScreenState extends ConsumerState<ExercisePickerScreen> {
+  static final _search = exerciseSearchProvider(ExerciseSearchScope.picker);
+
   final _scrollController = ScrollController();
   final _searchController = TextEditingController();
+  final _headerKey = GlobalKey();
   Timer? _debounce;
 
   @override
   void initState() {
     super.initState();
-    Future.microtask(() => ref.read(exerciseSearchProvider.notifier).search());
+    Future.microtask(() => ref.read(_search.notifier).search());
     _scrollController.addListener(_onScroll);
   }
 
@@ -40,13 +42,13 @@ class _ExercisePickerScreenState extends ConsumerState<ExercisePickerScreen> {
     final pos = _scrollController.position;
     if (!pos.hasContentDimensions || pos.maxScrollExtent <= 0) return;
     if (pos.pixels < pos.maxScrollExtent - 200) return;
-    ref.read(exerciseSearchProvider.notifier).loadMore();
+    ref.read(_search.notifier).loadMore();
   }
 
   void _onSearchChanged(String query) {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 300), () {
-      ref.read(exerciseSearchProvider.notifier).search(query: query);
+      ref.read(_search.notifier).search(query: query);
     });
   }
 
@@ -58,9 +60,38 @@ class _ExercisePickerScreenState extends ConsumerState<ExercisePickerScreen> {
     super.dispose();
   }
 
+  /// Pod touto výškou okna (telefon na šířku) se vyhledávání a filtry
+  /// posouvají spolu se seznamem — pevně by zabraly skoro celou obrazovku.
+  /// Měří se celé okno, ne prostor pro obsah: ten zmenší i klávesnice
+  /// a rozložení by se při psaní přeskládalo a pole ztratilo fokus.
+  static const _compactHeight = 600.0;
+
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(exerciseSearchProvider);
+    final state = ref.watch(_search);
+
+    // GlobalKey přenese hlavičku (i rozepsaný text a fokus) při otočení
+    // telefonu z pevné části do posouvané a zpět.
+    final header = Column(
+      key: _headerKey,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: TextField(
+            controller: _searchController,
+            style: Theme.of(context).textTheme.bodyLarge,
+            decoration: const InputDecoration(
+              hintText: AppStrings.searchExercises,
+              prefixIcon: Icon(Icons.search, size: 26),
+              contentPadding: EdgeInsets.symmetric(vertical: 16),
+            ),
+            onChanged: _onSearchChanged,
+          ),
+        ),
+        const ExerciseFilterPanel(scope: ExerciseSearchScope.picker),
+      ],
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -70,58 +101,67 @@ class _ExercisePickerScreenState extends ConsumerState<ExercisePickerScreen> {
           onPressed: () => context.pop(),
         ),
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: TextField(
-              controller: _searchController,
-              style: Theme.of(context).textTheme.bodyLarge,
-              decoration: const InputDecoration(
-                hintText: AppStrings.searchExercises,
-                prefixIcon: Icon(Icons.search, size: 26),
-                contentPadding: EdgeInsets.symmetric(vertical: 16),
+      body: Builder(
+        builder: (context) {
+          final compact = MediaQuery.sizeOf(context).height < _compactHeight;
+          final scroll = CustomScrollView(
+            controller: _scrollController,
+            slivers: [
+              if (compact) SliverToBoxAdapter(child: header),
+              _buildBody(state),
+            ],
+          );
+          if (compact) return scroll;
+          return Column(children: [header, Expanded(child: scroll)]);
+        },
+      ),
+    );
+  }
+
+  Widget _buildBody(ExerciseSearchState state) {
+    if (state.isLoading && state.exercises.isEmpty) {
+      return const SliverFillRemaining(
+        hasScrollBody: false,
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (state.exercises.isEmpty) {
+      return SliverFillRemaining(
+        hasScrollBody: false,
+        child: state.error != null
+            ? ErrorView(
+                error: state.error,
+                onRetry: () =>
+                    ref.read(_search.notifier).search(query: state.query),
+              )
+            : const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(AppStrings.noExercisesFound),
+                ),
               ),
-              onChanged: _onSearchChanged,
-            ),
-          ),
-          const ExerciseFilterPanel(),
-          Expanded(
-            child: state.isLoading && state.exercises.isEmpty
-                ? const Center(child: CircularProgressIndicator())
-                : state.exercises.isEmpty
-                    ? (state.error != null
-                        ? ErrorView(
-                            error: state.error,
-                            onRetry: () => ref
-                                .read(exerciseSearchProvider.notifier)
-                                .search(query: state.query),
-                          )
-                        : const Center(child: Text(AppStrings.noExercisesFound)))
-                    : ListView.separated(
-                        controller: _scrollController,
-                        padding: const EdgeInsets.all(16),
-                        itemCount: state.exercises.length +
-                            (state.isLoadingMore ? 1 : 0),
-                        separatorBuilder: (_, __) => const SizedBox(height: 10),
-                        itemBuilder: (context, index) {
-                          if (index >= state.exercises.length) {
-                            return const Center(
-                              child: Padding(
-                                padding: EdgeInsets.all(16),
-                                child: CircularProgressIndicator(),
-                              ),
-                            );
-                          }
-                          final ex = state.exercises[index];
-                          return _ExercisePickTile(
-                            exercise: ex,
-                            onTap: () => context.pop(ex),
-                          );
-                        },
-                      ),
-          ),
-        ],
+      );
+    }
+    return SliverPadding(
+      padding: const EdgeInsets.all(16),
+      sliver: SliverList.separated(
+        itemCount: state.exercises.length + (state.isLoadingMore ? 1 : 0),
+        separatorBuilder: (_, __) => const SizedBox(height: 10),
+        itemBuilder: (context, index) {
+          if (index >= state.exercises.length) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(16),
+                child: CircularProgressIndicator(),
+              ),
+            );
+          }
+          final ex = state.exercises[index];
+          return _ExercisePickTile(
+            exercise: ex,
+            onTap: () => context.pop(ex),
+          );
+        },
       ),
     );
   }

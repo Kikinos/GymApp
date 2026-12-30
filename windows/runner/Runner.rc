@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.gymlog" "\0"
-            VALUE "FileDescription", "gym_log" "\0"
+            VALUE "FileDescription", "PRogress" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "gym_log" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.gymlog. All rights reserved." "\0"
             VALUE "OriginalFilename", "gym_log.exe" "\0"
-            VALUE "ProductName", "gym_log" "\0"
+            VALUE "ProductName", "PRogress" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

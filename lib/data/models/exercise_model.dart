@@ -1,4 +1,4 @@
-import '../../domain/entities/exercise.dart';
+import 'package:gym_log/domain/entities/exercise.dart';
 
 /// Exercise data model from ExerciseDB API.
 class ExerciseModel {
@@ -13,15 +13,6 @@ class ExerciseModel {
     this.instructions = const [],
   });
 
-  final String id;
-  final String name;
-  final String gifUrl;
-  final List<String> bodyParts;
-  final List<String> equipments;
-  final List<String> targetMuscles;
-  final List<String> secondaryMuscles;
-  final List<String> instructions;
-
   factory ExerciseModel.fromApiJson(Map<String, dynamic> json) {
     return ExerciseModel(
       id: json['exerciseId'] as String,
@@ -34,6 +25,15 @@ class ExerciseModel {
       instructions: _stringList(json['instructions']),
     );
   }
+
+  final String id;
+  final String name;
+  final String gifUrl;
+  final List<String> bodyParts;
+  final List<String> equipments;
+  final List<String> targetMuscles;
+  final List<String> secondaryMuscles;
+  final List<String> instructions;
 
   static List<String> _stringList(dynamic value) {
     if (value is! List) return const [];
@@ -69,11 +69,6 @@ class ExercisePageModel {
     this.nextCursor,
   });
 
-  final List<ExerciseModel> exercises;
-  final int total;
-  final bool hasNextPage;
-  final String? nextCursor;
-
   factory ExercisePageModel.fromApiJson(Map<String, dynamic> json) {
     final meta = json['meta'] as Map<String, dynamic>? ?? {};
     final data = json['data'] as List<dynamic>? ?? [];
@@ -86,6 +81,11 @@ class ExercisePageModel {
       nextCursor: meta['nextCursor'] as String?,
     );
   }
+
+  final List<ExerciseModel> exercises;
+  final int total;
+  final bool hasNextPage;
+  final String? nextCursor;
 
   ExercisePageModel copyWith({
     List<ExerciseModel>? exercises,

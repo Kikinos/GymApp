@@ -1,32 +1,23 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/constants/app_colors.dart';
-import '../../../../core/constants/app_strings.dart';
-import '../../../../core/utils/czech_plural.dart';
-import '../../../../domain/entities/routine.dart';
-import '../../../widgets/section_header.dart';
+import 'package:gym_log/core/constants/app_colors.dart';
+import 'package:gym_log/core/utils/czech_plural.dart';
+import 'package:gym_log/domain/entities/routine.dart';
+import 'package:gym_log/presentation/widgets/section_header.dart';
 
-/// Karta rutiny: velké průsvitné pořadové číslo, název, metadata a štítky
-/// s cviky. Zvýrazněná karta má navíc tlačítko pro spuštění tréninku.
+/// Karta rutiny: název, metadata a štítky s prvními cviky. Trénink se
+/// spouští z detailu rutiny nebo ze středového tlačítka lišty.
 class RoutineCard extends StatelessWidget {
   const RoutineCard({
     required this.routine,
     required this.onTap,
     required this.onDelete,
-    this.index,
-    this.onStart,
     super.key,
   });
 
   final Routine routine;
   final VoidCallback onTap;
   final VoidCallback onDelete;
-
-  /// Pořadí v seznamu (0 = první), kreslí se jako „01".
-  final int? index;
-
-  /// Když je zadané, karta ukáže tlačítko SPUSTIT TRÉNINK.
-  final VoidCallback? onStart;
 
   @override
   Widget build(BuildContext context) {
@@ -57,64 +48,25 @@ class RoutineCard extends StatelessWidget {
         ),
         child: AppCard(
           onTap: onTap,
-          padding: EdgeInsets.zero,
-          child: Stack(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (index != null)
-                Positioned(
-                  top: -14,
-                  right: 14,
-                  child: ExcludeSemantics(
-                    child: Text(
-                      (index! + 1).toString().padLeft(2, '0'),
-                      style: theme.textTheme.displayLarge?.copyWith(
-                        fontSize: 88,
-                        height: 1,
-                        letterSpacing: -3,
-                        color:
-                            (isDark ? AppColors.primary : AppColors.accentInk)
-                                .withValues(alpha: isDark ? 0.08 : 0.1),
-                      ),
-                    ),
-                  ),
-                ),
-              Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+              Text(
+                routine.name,
+                style: theme.textTheme.titleLarge?.copyWith(fontSize: 21),
+              ),
+              const SizedBox(height: 6),
+              Text(meta, style: theme.textTheme.bodyMedium),
+              if (chips.isNotEmpty) ...[
+                const SizedBox(height: 13),
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 7,
                   children: [
-                    Text(
-                      routine.name,
-                      style: theme.textTheme.titleLarge?.copyWith(fontSize: 21),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(meta, style: theme.textTheme.bodyMedium),
-                    if (chips.isNotEmpty) ...[
-                      const SizedBox(height: 13),
-                      Wrap(
-                        spacing: 7,
-                        runSpacing: 7,
-                        children: [
-                          for (final name in chips) _Chip(label: name),
-                        ],
-                      ),
-                    ],
-                    if (onStart != null) ...[
-                      const SizedBox(height: 16),
-                      SizedBox(
-                        height: 50,
-                        child: FilledButton(
-                          onPressed: onStart,
-                          style: FilledButton.styleFrom(
-                            padding: EdgeInsets.zero,
-                          ),
-                          child: const Text(AppStrings.startWorkoutCaps),
-                        ),
-                      ),
-                    ],
+                    for (final name in chips) _Chip(label: name),
                   ],
                 ),
-              ),
+              ],
             ],
           ),
         ),

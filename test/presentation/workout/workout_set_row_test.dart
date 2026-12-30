@@ -17,6 +17,26 @@ void main() {
     previousBest: '70×10',
   );
 
+  testWidgets('popisek SÉRIE v hlavičce se nezalomí ani v úzkém okně',
+      (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 300,
+            child: WorkoutSetHeader(useLbs: false),
+          ),
+        ),
+      ),
+    );
+
+    // Jednořádkový popisek má stejnou výšku jako ostatní v hlavičce.
+    expect(
+      tester.getSize(find.text('SÉRIE')).height,
+      tester.getSize(find.text('KG')).height,
+    );
+  });
+
   testWidgets('ukáže číslo série, minulý výkon a hodnoty', (tester) async {
     await tester.pumpWidget(
       _wrap(

@@ -1,6 +1,5 @@
+import 'package:gym_log/data/datasources/local/isar_service.dart';
 import 'package:path_provider/path_provider.dart';
-
-import 'isar_service.dart';
 
 Future<void> initLocalDb() async {
   try {

@@ -6,9 +6,6 @@ import 'package:gym_log/domain/usecases/check_personal_record.dart';
 
 LoggedSet _set({required int reps, double? weight}) => LoggedSet(
       id: '1',
-      sessionId: 's1',
-      exerciseId: 'ex1',
-      exerciseName: 'Bench',
       setNumber: 1,
       reps: reps,
       weight: weight,
@@ -22,7 +19,7 @@ PersonalRecord _pr({required int reps, double? weight}) => PersonalRecord(
       weight: weight,
       reps: reps,
       estimated1rm: estimatedOneRepMax(weight, reps),
-      achievedAt: DateTime(2026, 1, 1),
+      achievedAt: DateTime(2026),
     );
 
 void main() {

@@ -1,8 +1,13 @@
 import 'dart:convert';
 
-import 'local_records.dart';
+import 'package:gym_log/data/datasources/local/local_records.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-/// In-memory local cache used on web (Isar is not available).
+/// Lokální cache na webu, kde Isar nefunguje.
+///
+/// Katalog a rutiny jsou jen v paměti (zdrojem je server). Rozpracovaný
+/// trénink se ukládá do `localStorage` (přes SharedPreferences), aby
+/// přežil obnovení stránky nebo zavření záložky.
 class IsarLocalDataSource {
   IsarLocalDataSource([Object? _]);
 
@@ -12,7 +17,6 @@ class IsarLocalDataSource {
   final _exercises = <String, CachedExerciseRecord>{};
   final _lists = <String, CachedExerciseListRecord>{};
   final _routines = <String, LocalRoutineRecord>{};
-  WorkoutDraftRecord? _draft;
 
   Future<bool> isCacheValid(DateTime cachedAt) =>
       Future.value(DateTime.now().difference(cachedAt) < cacheTtl);
@@ -63,18 +67,42 @@ class IsarLocalDataSource {
     entity.pendingSync = false;
   }
 
+  static const _draftSavedAtKey = '${draftKey}_saved_at';
+
   Future<void> saveDraft(String stateJson) async {
-    _draft = WorkoutDraftRecord(
-      draftKey: draftKey,
-      stateJson: stateJson,
-      savedAt: DateTime.now(),
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(draftKey, stateJson);
+    await prefs.setString(
+      _draftSavedAtKey,
+      DateTime.now().toIso8601String(),
     );
   }
 
-  Future<WorkoutDraftRecord?> getDraft() async => _draft;
+  Future<WorkoutDraftRecord?> getDraft() async {
+    final prefs = await SharedPreferences.getInstance();
+    final json = prefs.getString(draftKey);
+    if (json == null) return null;
+    return WorkoutDraftRecord(
+      draftKey: draftKey,
+      stateJson: json,
+      savedAt: DateTime.tryParse(prefs.getString(_draftSavedAtKey) ?? '') ??
+          DateTime.now(),
+    );
+  }
 
   Future<void> clearDraft() async {
-    _draft = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(draftKey);
+    await prefs.remove(_draftSavedAtKey);
+  }
+
+  /// Smaže data uživatele (rutiny a rozpracovaný trénink) — při odhlášení.
+  ///
+  /// S [keepPendingSync] zůstanou rutiny, které se ještě nepodařilo
+  /// odeslat na server.
+  Future<void> clearUserData({bool keepPendingSync = false}) async {
+    _routines.removeWhere((_, r) => !keepPendingSync || !r.pendingSync);
+    await clearDraft();
   }
 
   static String encodeJson(Object data) => jsonEncode(data);

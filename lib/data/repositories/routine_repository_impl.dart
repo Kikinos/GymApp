@@ -1,14 +1,13 @@
 import 'dart:convert';
 import 'dart:developer' as developer;
 
+import 'package:gym_log/data/datasources/local/isar_local_datasource.dart';
+import 'package:gym_log/data/datasources/local/local_records.dart';
+import 'package:gym_log/data/datasources/supabase/supabase_routine_datasource.dart';
+import 'package:gym_log/data/models/routine_model.dart';
+import 'package:gym_log/domain/entities/routine.dart';
+import 'package:gym_log/domain/repositories/routine_repository.dart';
 import 'package:uuid/uuid.dart';
-
-import '../../domain/entities/routine.dart';
-import '../../domain/repositories/routine_repository.dart';
-import '../datasources/local/isar_local_datasource.dart';
-import '../datasources/local/local_records.dart';
-import '../datasources/supabase/supabase_routine_datasource.dart';
-import '../models/routine_model.dart';
 
 /// Routine repository with offline-first sync.
 class RoutineRepositoryImpl implements RoutineRepository {
@@ -33,6 +32,7 @@ class RoutineRepositoryImpl implements RoutineRepository {
     await syncPendingChanges(userId);
 
     try {
+      final epoch = _clearEpoch;
       final remote = await _remote.getRoutines(userId);
       final pending = {
         for (final l in await _local.getPendingSyncRoutines())
@@ -43,7 +43,8 @@ class RoutineRepositoryImpl implements RoutineRepository {
       for (final r in remote) {
         final local = pending[r.id];
         if (local == null) {
-          await _saveLocal(r, pendingSync: false);
+          // Mezitím proběhlo odhlášení — data se nesmí vrátit na zařízení.
+          if (epoch == _clearEpoch) await _saveLocal(r, pendingSync: false);
           result.add(r.toEntity());
         } else if (!local.isDeleted) {
           // Lokální změna, kterou se zatím nepodařilo odeslat, je novější.
@@ -59,8 +60,11 @@ class RoutineRepositoryImpl implements RoutineRepository {
 
       return result;
     } catch (e, st) {
-      developer.log('getRoutines remote failed, using local',
-          error: e, stackTrace: st);
+      developer.log(
+        'getRoutines remote failed, using local',
+        error: e,
+        stackTrace: st,
+      );
       final local = await _local.getLocalRoutines(userId);
       return local.map(_localToEntity).toList();
     }
@@ -74,14 +78,18 @@ class RoutineRepositoryImpl implements RoutineRepository {
     }
 
     try {
+      final epoch = _clearEpoch;
       final remote = await _remote.getRoutineById(id);
       if (remote != null) {
-        await _saveLocal(remote, pendingSync: false);
+        if (epoch == _clearEpoch) await _saveLocal(remote, pendingSync: false);
         return remote.toEntity();
       }
     } catch (e, st) {
-      developer.log('getRoutineById remote failed, using local',
-          error: e, stackTrace: st);
+      developer.log(
+        'getRoutineById remote failed, using local',
+        error: e,
+        stackTrace: st,
+      );
       if (local != null && !local.isDeleted) return _localToEntity(local);
     }
     return null;
@@ -116,13 +124,17 @@ class RoutineRepositoryImpl implements RoutineRepository {
     final model = RoutineModel.fromEntity(entity);
     await _saveLocal(model, pendingSync: true);
 
+    final epoch = _clearEpoch;
     try {
       final saved = await _remote.saveRoutine(model);
-      await _saveLocal(saved, pendingSync: false);
+      if (epoch == _clearEpoch) await _saveLocal(saved, pendingSync: false);
       return saved.toEntity();
     } catch (e, st) {
-      developer.log('saveRoutine remote failed, kept local copy',
-          error: e, stackTrace: st);
+      developer.log(
+        'saveRoutine remote failed, kept local copy',
+        error: e,
+        stackTrace: st,
+      );
       return entity;
     }
   }
@@ -132,10 +144,12 @@ class RoutineRepositoryImpl implements RoutineRepository {
     return exercises
         .asMap()
         .entries
-        .map((e) => e.value.copyWith(
-              id: e.value.id.isEmpty ? _uuid.v4() : e.value.id,
-              orderIndex: e.key,
-            ))
+        .map(
+          (e) => e.value.copyWith(
+            id: e.value.id.isEmpty ? _uuid.v4() : e.value.id,
+            orderIndex: e.key,
+          ),
+        )
         .toList();
   }
 
@@ -154,8 +168,11 @@ class RoutineRepositoryImpl implements RoutineRepository {
         await _local.markRoutineSynced(id);
       }
     } catch (e, st) {
-      developer.log('deleteRoutine remote failed, will retry on sync',
-          error: e, stackTrace: st);
+      developer.log(
+        'deleteRoutine remote failed, will retry on sync',
+        error: e,
+        stackTrace: st,
+      );
     }
   }
 
@@ -165,7 +182,33 @@ class RoutineRepositoryImpl implements RoutineRepository {
         _syncPending(userId).whenComplete(() => _syncing = null);
   }
 
+  /// Zvýší se při každém vymazání lokálních dat. Synchronizace, která
+  /// začala před ním, pak už nic lokálně nezapíše.
+  int _clearEpoch = 0;
+
+  @override
+  Future<void> clearLocalData(String userId, {bool keepPending = true}) async {
+    if (keepPending) {
+      try {
+        // Bez sítě se dlouho nečeká — odhlášení nesmí viset.
+        await syncPendingChanges(userId).timeout(const Duration(seconds: 5));
+      } catch (e, st) {
+        developer.log(
+          'sync before sign-out failed, unsynced routines kept',
+          error: e,
+          stackTrace: st,
+        );
+      }
+    }
+    _clearEpoch++;
+    // Při odhlášení neodeslané změny zůstanou (jsou vázané na userId)
+    // a odešlou se po dalším přihlášení stejného uživatele; smazat je by
+    // znamenalo ztrátu dat. Po smazání účtu už není kam je odeslat.
+    await _local.clearUserData(keepPendingSync: keepPending);
+  }
+
   Future<void> _syncPending(String userId) async {
+    final epoch = _clearEpoch;
     final pending = await _local.getPendingSyncRoutines();
     // Rutiny jiného uživatele (z dřívějšího přihlášení) se nesmí odeslat
     // pod aktuálním účtem.
@@ -175,8 +218,11 @@ class RoutineRepositoryImpl implements RoutineRepository {
           await _remote.deleteRoutine(local.routineId);
         } else {
           final saved = await _remote.saveRoutine(_localToModel(local));
+          // Mezitím proběhlo odhlášení — data se nesmí vrátit na zařízení.
+          if (epoch != _clearEpoch) return;
           await _saveLocal(saved, pendingSync: false);
         }
+        if (epoch != _clearEpoch) return;
         await _local.markRoutineSynced(local.routineId);
       } catch (e, st) {
         developer.log(
@@ -188,8 +234,10 @@ class RoutineRepositoryImpl implements RoutineRepository {
     }
   }
 
-  Future<void> _saveLocal(RoutineModel model,
-      {required bool pendingSync}) async {
+  Future<void> _saveLocal(
+    RoutineModel model, {
+    required bool pendingSync,
+  }) async {
     await _local.saveLocalRoutine(
       LocalRoutineRecord(
         routineId: model.id,
@@ -200,7 +248,6 @@ class RoutineRepositoryImpl implements RoutineRepository {
         exercisesJson:
             jsonEncode(model.exercises.map((e) => e.toJson()).toList()),
         pendingSync: pendingSync,
-        isDeleted: false,
       ),
     );
   }

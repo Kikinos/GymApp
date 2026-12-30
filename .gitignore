@@ -48,3 +48,9 @@ app.*.map.json
 .env
 *.g.dart
 *.freezed.dart
+
+# Lokální vývoj (Supabase CLI, lokální Supabase)
+.env.local
+node_modules/
+supabase/.temp/
+supabase/.branches/

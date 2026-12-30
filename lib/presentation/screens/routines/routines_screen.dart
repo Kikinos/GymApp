@@ -3,18 +3,16 @@ import 'dart:developer' as developer;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:gym_log/core/constants/app_colors.dart';
+import 'package:gym_log/core/constants/app_strings.dart';
+import 'package:gym_log/domain/entities/routine.dart';
+import 'package:gym_log/presentation/providers/dependency_providers.dart';
+import 'package:gym_log/presentation/providers/routine_provider.dart';
+import 'package:gym_log/presentation/screens/routines/widgets/routine_card.dart';
+import 'package:gym_log/presentation/widgets/empty_state.dart';
+import 'package:gym_log/presentation/widgets/error_view.dart';
+import 'package:gym_log/presentation/widgets/section_header.dart';
 import 'package:lucide_icons/lucide_icons.dart';
-
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_strings.dart';
-import '../../../domain/entities/routine.dart';
-import '../../providers/dependency_providers.dart';
-import '../../providers/routine_provider.dart';
-import '../../widgets/empty_state.dart';
-import '../../widgets/error_view.dart';
-import '../../widgets/section_header.dart';
-import '../../widgets/start_workout.dart';
-import 'widgets/routine_card.dart';
 
 /// Seznam rutin.
 class RoutinesScreen extends ConsumerWidget {
@@ -31,6 +29,13 @@ class RoutinesScreen extends ConsumerWidget {
       appBar: GymAppBar(
         title: AppStrings.routines,
         actions: [
+          // Katalog cviků jde procházet i mimo výběr cviku do rutiny.
+          IconButton(
+            onPressed: () => context.push('/exercises'),
+            tooltip: AppStrings.exercises,
+            icon: const Icon(LucideIcons.bookOpen, size: 22),
+          ),
+          const SizedBox(width: 4),
           Tooltip(
             message: AppStrings.newRoutine,
             child: OutlinedButton(
@@ -56,9 +61,13 @@ class RoutinesScreen extends ConsumerWidget {
       ),
       body: routines.when(
         data: (list) {
-          if (list.isEmpty) {
+          final hiddenIds = ref.watch(hiddenRoutineIdsProvider);
+          final visible = list.where((r) => !hiddenIds.contains(r.id)).toList();
+          if (visible.isEmpty) {
             return EmptyState(
               message: AppStrings.noRoutinesYet,
+              hint: AppStrings.noRoutinesHint,
+              icon: LucideIcons.list,
               actionLabel: AppStrings.newRoutine,
               onAction: () => context.push('/routines/new'),
             );
@@ -70,20 +79,14 @@ class RoutinesScreen extends ConsumerWidget {
             },
             child: ListView.builder(
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-              itemCount: list.length,
+              itemCount: visible.length,
               itemBuilder: (context, index) {
-                final routine = list[index];
+                final routine = visible[index];
                 return RoutineCard(
                   key: ValueKey(routine.id),
                   routine: routine,
-                  index: index,
-                  // Jako v návrhu: první rutina je rozbalená s tlačítkem
-                  // startu, ostatní se spouštějí z detailu nebo z lišty.
-                  onStart: index == 0
-                      ? () => startRoutineWorkout(context, ref, routine)
-                      : null,
                   onTap: () => context.push('/routines/${routine.id}'),
-                  onDelete: () => _confirmDelete(context, ref, routine),
+                  onDelete: () => _deleteWithUndo(context, ref, routine),
                 );
               },
             ),
@@ -99,46 +102,46 @@ class RoutinesScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _confirmDelete(
-    BuildContext context,
-    WidgetRef ref,
-    Routine routine,
-  ) async {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text(AppStrings.deleteRoutine),
-        content: Text('Rutina „${routine.name}" se smaže natrvalo.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text(AppStrings.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.dangerFor(isDark),
-              foregroundColor: Colors.white,
-            ),
-            child: const Text(AppStrings.delete),
-          ),
-        ],
-      ),
-    );
+  /// Smaže rutinu s možností to do pár sekund vrátit.
+  ///
+  /// Rutina z obrazovky zmizí hned, ale na serveru se smaže až po zavření
+  /// snackbaru. „Zpět“ ji tak vrátí beze změny, včetně vazby tréninků
+  /// v historii (`workout_sessions.routine_id`), kterou by smazání zrušilo.
+  void _deleteWithUndo(BuildContext context, WidgetRef ref, Routine routine) {
+    // Kontejner přežije i odchod z obrazovky, WidgetRef ne.
+    final container = ProviderScope.containerOf(context, listen: false);
+    final hidden = container.read(hiddenRoutineIdsProvider.notifier);
+    hidden.state = {...hidden.state, routine.id};
 
-    if (confirmed != true) return;
-    try {
-      final repo = await ref.read(routineRepositoryProvider.future);
-      await repo.deleteRoutine(routine.id);
-      ref.invalidate(routinesProvider);
-    } catch (e, st) {
-      developer.log('deleteRoutine failed', error: e, stackTrace: st);
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    messenger
+        .showSnackBar(
+          SnackBar(
+            content: Text('Rutina „${routine.name}“ smazána.'),
+            duration: const Duration(seconds: 5),
+            // Snackbar s akcí by jinak zůstal viset, dokud ho uživatel
+            // nezavře, a rutina by se nikdy nesmazala.
+            persist: false,
+            action: SnackBarAction(label: AppStrings.undo, onPressed: () {}),
+          ),
+        )
+        .closed
+        .then((reason) async {
+      if (reason == SnackBarClosedReason.action) {
+        hidden.state = {...hidden.state}..remove(routine.id);
+        return;
+      }
+      try {
+        final repo = await container.read(routineRepositoryProvider.future);
+        await repo.deleteRoutine(routine.id);
+      } catch (e, st) {
+        developer.log('deleteRoutine failed', error: e, stackTrace: st);
+        messenger.showSnackBar(
           SnackBar(content: Text(ErrorView.messageFor(e))),
         );
       }
-    }
+      container.invalidate(routinesProvider);
+      hidden.state = {...hidden.state}..remove(routine.id);
+    });
   }
 }

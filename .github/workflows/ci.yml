@@ -1,0 +1,53 @@
+# Kontrola každého pushe a pull requestu: statická analýza, testy a build
+# webové verze. Klíče Supabase CI nepotřebuje — testy běží bez serveru.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Workflow jen čte kód, nic nezapisuje.
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Testy kalendáře a týdenního přehledu počítají s místním časem;
+    # stejné pásmo jako na vývojovém počítači (včetně přechodu na letní čas).
+    env:
+      TZ: Europe/Prague
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.41.9
+          channel: stable
+          cache: true
+
+      - name: Závislosti
+        run: flutter pub get
+
+      # *.g.dart (schémata Isar) nejsou v gitu, generují se.
+      - name: Generování kódu
+        run: dart run build_runner build --delete-conflicting-outputs
+
+      # .env je v pubspec jako asset, build bez něj selže. Hodnoty nejsou
+      # potřeba (aplikace se v CI nespouští).
+      - name: Prázdný .env
+        run: cp .env.example .env
+
+      - name: Formátování
+        run: dart format --output=none --set-exit-if-changed lib test
+
+      - name: Analýza
+        run: flutter analyze
+
+      - name: Testy
+        run: flutter test
+
+      - name: Build webu
+        run: flutter build web --release

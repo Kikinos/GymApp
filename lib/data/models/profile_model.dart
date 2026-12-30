@@ -1,4 +1,4 @@
-import '../../domain/entities/profile.dart';
+import 'package:gym_log/domain/entities/profile.dart';
 
 /// Profile data model with JSON serialization.
 class ProfileModel {
@@ -8,10 +8,6 @@ class ProfileModel {
     required this.createdAt,
   });
 
-  final String id;
-  final String username;
-  final DateTime createdAt;
-
   factory ProfileModel.fromJson(Map<String, dynamic> json) {
     return ProfileModel(
       id: json['id'] as String,
@@ -19,6 +15,10 @@ class ProfileModel {
       createdAt: DateTime.parse(json['created_at'] as String),
     );
   }
+
+  final String id;
+  final String username;
+  final DateTime createdAt;
 
   Map<String, dynamic> toJson() => {
         'id': id,

@@ -18,14 +18,18 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="GymLog — plánování tréninků a záznam sérií.">
+  <meta name="description" content="PRogress — plánování tréninků a záznam sérií.">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="GymLog">
+  <meta name="apple-mobile-web-app-title" content="PRogress">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
-  <title>GymLog</title>
+  <!-- Favicon (generuje flutter_launcher_icons z assets/icon/app_icon.png) -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>PRogress</title>
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
@@ -37,6 +41,24 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <!--
+    supabase_flutter (od 2.14) tranzitivně přidává plugin passkeys_web, který
+    při startu volá window.PasskeyAuthenticator.init() a bez jeho JS SDK
+    aplikace na webu spadne ještě před prvním snímkem. PRogress passkeys
+    nepoužívá (přihlášení e-mailem a heslem), proto stačí náhrada bez funkce
+    místo stahování cizího skriptu.
+  -->
+  <script>
+    window.PasskeyAuthenticator = window.PasskeyAuthenticator || {
+      init: function () {},
+      hasPasskeySupport: function () { return false; },
+      isUserVerifyingPlatformAuthenticatorAvailable: function () { return Promise.resolve(false); },
+      isConditionalMediationAvailable: function () { return Promise.resolve(false); },
+      register: function () { return Promise.reject(new Error('Passkeys are not supported')); },
+      login: function () { return Promise.reject(new Error('Passkeys are not supported')); },
+      cancelCurrentAuthenticatorOperation: function () {}
+    };
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

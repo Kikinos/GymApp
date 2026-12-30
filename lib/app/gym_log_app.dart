@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-import 'package:gym_log/core/router/app_router.dart';
+import 'package:gym_log/core/constants/app_strings.dart';
 import 'package:gym_log/core/theme/app_theme.dart';
 import 'package:gym_log/presentation/providers/routine_provider.dart';
 import 'package:gym_log/presentation/providers/settings_provider.dart';
+import 'package:gym_log/presentation/router/app_router.dart';
 
-/// Root GymLog application widget.
+/// Root PRogress application widget.
 class GymLogApp extends ConsumerWidget {
   const GymLogApp({super.key});
 
@@ -17,12 +18,16 @@ class GymLogApp extends ConsumerWidget {
     ref.watch(routineSyncProvider);
 
     return MaterialApp.router(
-      title: 'GymLog',
+      title: AppStrings.appName,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: themeMode,
       routerConfig: router,
       debugShowCheckedModeBanner: false,
+      // Systémové prvky (výběr času, kopírovat/vložit, tooltipy) česky.
+      locale: const Locale('cs'),
+      supportedLocales: const [Locale('cs')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
     );
   }
 }

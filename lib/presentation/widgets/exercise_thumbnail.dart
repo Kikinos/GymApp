@@ -1,11 +1,11 @@
 import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:gym_log/core/constants/app_colors.dart';
 import 'package:lucide_icons/lucide_icons.dart';
-
-import '../../core/constants/app_colors.dart';
 
 /// Exercise media with placeholder when CDN file is missing (ExerciseDB 404s).
 class ExerciseThumbnail extends StatelessWidget {
@@ -41,6 +41,25 @@ class ExerciseThumbnail extends StatelessWidget {
 
     if (gifUrl.isEmpty) return placeholder;
 
+    // CDN ExerciseDB neposílá CORS hlavičky, takže na webu stažení obrázku
+    // přes XHR (CachedNetworkImage, cache manager) prohlížeč zablokuje.
+    // Element <img> CORS nepotřebuje. První snímek GIFu z něj ale získat
+    // nejde, proto se na webu GIF přehrává i v náhledech.
+    if (kIsWeb) {
+      return _clip(
+        Image.network(
+          gifUrl,
+          width: width,
+          height: height,
+          fit: fit,
+          webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
+          frameBuilder: (_, child, frame, wasSync) =>
+              frame == null && !wasSync ? placeholder : _onWhite(child),
+          errorBuilder: (_, __, ___) => placeholder,
+        ),
+      );
+    }
+
     if (!animated) {
       return _StaticExerciseImage(
         gifUrl: gifUrl,
@@ -49,25 +68,41 @@ class ExerciseThumbnail extends StatelessWidget {
         fit: fit,
         borderRadius: borderRadius,
         placeholder: placeholder,
+        frame: _onWhite,
       );
     }
 
-    final image = CachedNetworkImage(
-      imageUrl: gifUrl,
-      width: width,
-      height: height,
-      fit: fit,
-      fadeInDuration: const Duration(milliseconds: 200),
-      placeholder: (_, __) => placeholder,
-      errorWidget: (_, __, ___) => placeholder,
+    return _clip(
+      CachedNetworkImage(
+        imageUrl: gifUrl,
+        width: width,
+        height: height,
+        fit: fit,
+        fadeInDuration: const Duration(milliseconds: 200),
+        imageBuilder: (_, provider) => _onWhite(
+          Image(image: provider, width: width, height: height, fit: fit),
+        ),
+        placeholder: (_, __) => placeholder,
+        errorWidget: (_, __, ___) => placeholder,
+      ),
     );
-
-    if (borderRadius != null) {
-      return ClipRRect(borderRadius: borderRadius!, child: image);
-    }
-
-    return image;
   }
+
+  /// GIFy ExerciseDB mají bílé pozadí. Načtený obrázek proto leží na bílé
+  /// ploše přes celý rámeček — při [BoxFit.contain] tak po stranách nejsou
+  /// vidět okraje a obrázek s rámečkem splyne v jednu kartu.
+  Widget _onWhite(Widget image) => ColoredBox(
+        color: Colors.white,
+        child: SizedBox(
+          width: width,
+          height: height,
+          child: Center(child: image),
+        ),
+      );
+
+  Widget _clip(Widget child) => borderRadius == null
+      ? child
+      : ClipRRect(borderRadius: borderRadius!, child: child);
 }
 
 /// Loads the first frame of a GIF as a static image.
@@ -75,6 +110,7 @@ class _StaticExerciseImage extends StatefulWidget {
   const _StaticExerciseImage({
     required this.gifUrl,
     required this.placeholder,
+    required this.frame,
     this.width,
     this.height,
     this.fit = BoxFit.cover,
@@ -83,6 +119,9 @@ class _StaticExerciseImage extends StatefulWidget {
 
   final String gifUrl;
   final Widget placeholder;
+
+  /// Podklad pod načtený obrázek (bílá plocha přes celý rámeček).
+  final Widget Function(Widget image) frame;
   final double? width;
   final double? height;
   final BoxFit fit;
@@ -140,11 +179,13 @@ class _StaticExerciseImageState extends State<_StaticExerciseImage> {
   Widget build(BuildContext context) {
     if (_image == null) return widget.placeholder;
 
-    final image = RawImage(
-      image: _image,
-      width: widget.width,
-      height: widget.height,
-      fit: widget.fit,
+    final image = widget.frame(
+      RawImage(
+        image: _image,
+        width: widget.width,
+        height: widget.height,
+        fit: widget.fit,
+      ),
     );
 
     if (widget.borderRadius != null) {
@@ -157,9 +198,9 @@ class _StaticExerciseImageState extends State<_StaticExerciseImage> {
 
 class _Placeholder extends StatelessWidget {
   const _Placeholder({
+    required this.iconSize,
     this.width,
     this.height,
-    required this.iconSize,
     this.borderRadius,
   });
 
@@ -172,8 +213,7 @@ class _Placeholder extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     // Šrafovaná plocha jako v návrhu místo limetkového gradientu.
-    final stripeA =
-        isDark ? AppColors.surfaceVariant : const Color(0xFFE8EDE0);
+    final stripeA = isDark ? AppColors.surfaceVariant : const Color(0xFFE8EDE0);
     final stripeB = isDark ? AppColors.surface : const Color(0xFFF7F9F3);
 
     return Container(

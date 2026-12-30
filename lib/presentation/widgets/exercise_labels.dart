@@ -68,6 +68,42 @@ String muscleLabel(String slug) {
   return labels[slug] ?? _titleCase(slug);
 }
 
+/// Czech labels for ExerciseDB equipment slugs.
+String equipmentLabel(String slug) {
+  const labels = {
+    'assisted': 'S dopomocí',
+    'band': 'Guma',
+    'barbell': 'Velká činka',
+    'body weight': 'Vlastní váha',
+    'bodyweight': 'Vlastní váha',
+    'bosu ball': 'Bosu',
+    'cable': 'Kladka',
+    'dumbbell': 'Jednoručky',
+    'elliptical machine': 'Eliptický trenažér',
+    'ez barbell': 'EZ činka',
+    'hammer': 'Kladivo',
+    'kettlebell': 'Kettlebell',
+    'leverage machine': 'Pákový stroj',
+    'medicine ball': 'Medicinbal',
+    'olympic barbell': 'Olympijská činka',
+    'resistance band': 'Odporová guma',
+    'roller': 'Válec',
+    'rope': 'Lano',
+    'skierg machine': 'SkiErg',
+    'sled machine': 'Sáně',
+    'smith machine': 'Multipress',
+    'stability ball': 'Gymnastický míč',
+    'stationary bike': 'Rotoped',
+    'stepmill machine': 'Schodový trenažér',
+    'tire': 'Pneumatika',
+    'trap bar': 'Trap bar',
+    'upper body ergometer': 'Ergometr na paže',
+    'weighted': 'Se zátěží',
+    'wheel roller': 'Posilovací kolečko',
+  };
+  return labels[slug] ?? _titleCase(slug);
+}
+
 String _titleCase(String input) {
   if (input.isEmpty) return input;
   return input.split(' ').map((w) {

@@ -13,15 +13,20 @@ class RequestThrottle {
   /// Enqueues [action] and returns its result after throttle delay.
   Future<T> run<T>(Future<T> Function() action) async {
     final completer = Completer<T>();
-    _queue.add(Completer<void>()..future.then((_) async {
-      try {
-        final result = await action();
-        completer.complete(result);
-      } catch (e, st) {
-        completer.completeError(e, st);
-      }
-    }));
-    _processQueue();
+    final slot = Completer<void>();
+    // Akce se spustí, až na ni přijde řada; výsledek předá [completer].
+    unawaited(
+      slot.future.then((_) async {
+        try {
+          final result = await action();
+          completer.complete(result);
+        } catch (e, st) {
+          completer.completeError(e, st);
+        }
+      }),
+    );
+    _queue.add(slot);
+    unawaited(_processQueue());
     return completer.future;
   }
 
@@ -37,8 +42,7 @@ class RequestThrottle {
         }
       }
       _lastRun = DateTime.now();
-      final item = _queue.removeFirst();
-      item.complete();
+      final item = _queue.removeFirst()..complete();
       await item.future;
     }
     _processing = false;

@@ -1,0 +1,34 @@
+# Konfigurace ikon aplikace PRogress pro balíček flutter_launcher_icons.
+#
+# Zdrojové PNG vykresluje tool/icon/generate_icon_test.dart. Přegenerování:
+#   flutter test tool/icon/generate_icon_test.dart
+#   dart run flutter_launcher_icons
+#
+# Pozor: verze 0.14.4 má chybu, kvůli které v ios/Runner.xcodeproj/
+# project.pbxproj přepíše ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_
+# EXTENSIONS z "YES" na "AppIcon". Po přegenerování tuto změnu vraťte
+# (git diff ios/Runner.xcodeproj/project.pbxproj).
+flutter_launcher_icons:
+  image_path: "assets/icon/app_icon.png"
+
+  android: "ic_launcher"
+  min_sdk_android: 21
+  # Adaptivní ikona (Android 8+): tmavé pozadí + limetkový monogram.
+  # Popředí už má motiv v bezpečné zóně, proto bez dalšího odsazení.
+  adaptive_icon_background: "#0A0C0A"
+  adaptive_icon_foreground: "assets/icon/app_icon_foreground.png"
+  adaptive_icon_foreground_inset: 0
+
+  ios: true
+  remove_alpha_ios: true
+
+  web:
+    generate: true
+    image_path: "assets/icon/app_icon.png"
+    background_color: "#0A0F0A"
+    theme_color: "#C8F53A"
+
+  windows:
+    generate: true
+    image_path: "assets/icon/app_icon.png"
+    icon_size: 48

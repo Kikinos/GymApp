@@ -3,28 +3,29 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:gym_log/core/constants/app_colors.dart';
+import 'package:gym_log/core/constants/app_strings.dart';
+import 'package:gym_log/core/utils/czech_plural.dart';
+import 'package:gym_log/core/utils/duration_formatter.dart';
+import 'package:gym_log/core/utils/weight_formatter.dart';
+import 'package:gym_log/domain/entities/app_settings.dart';
+import 'package:gym_log/domain/entities/workout_session.dart';
+import 'package:gym_log/presentation/providers/dependency_providers.dart';
+import 'package:gym_log/presentation/providers/history_provider.dart';
+import 'package:gym_log/presentation/providers/routine_provider.dart';
+import 'package:gym_log/presentation/providers/settings_provider.dart';
+import 'package:gym_log/presentation/widgets/error_view.dart';
+import 'package:gym_log/presentation/widgets/section_header.dart';
+import 'package:gym_log/presentation/widgets/start_workout.dart';
+import 'package:gym_log/presentation/widgets/stat_tile.dart';
+import 'package:gym_log/presentation/widgets/weekly_goal_stepper.dart';
 import 'package:intl/intl.dart';
-
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_strings.dart';
-import '../../../core/utils/duration_formatter.dart';
-import '../../../core/utils/weight_formatter.dart';
-import '../../../domain/entities/workout_session.dart';
-import '../../providers/active_workout_provider.dart';
-import '../../providers/dependency_providers.dart';
-import '../../providers/history_provider.dart';
-import '../../providers/routine_provider.dart';
-import '../../providers/settings_provider.dart';
-import '../../widgets/error_view.dart';
-import '../../widgets/section_header.dart';
+import 'package:lucide_icons/lucide_icons.dart';
 
 /// Domovská obrazovka: pozdrav, týdenní cíl, statistiky, poslední trénink
 /// a rekordy.
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
-
-  /// Kolik tréninků týdně považujeme za splněný cíl.
-  static const weeklyGoal = 4;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -32,7 +33,9 @@ class HomeScreen extends ConsumerWidget {
     final lastWorkout = ref.watch(lastWorkoutProvider);
     final weekWorkouts = ref.watch(workoutsThisWeekProvider);
     final records = ref.watch(personalRecordsProvider);
-    final useLbs = ref.watch(settingsProvider).value?.useLbs ?? false;
+    final settings = ref.watch(settingsProvider).value;
+    final useLbs = settings?.useLbs ?? false;
+    final weeklyGoal = settings?.weeklyGoal ?? AppSettings.defaultWeeklyGoal;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -56,6 +59,7 @@ class HomeScreen extends ConsumerWidget {
                 data: (workouts) => _WeeklyGoalCard(
                   done: workouts.length,
                   goal: weeklyGoal,
+                  onTap: () => _showGoalSheet(context),
                 ),
                 loading: () => const _Placeholder(height: 104),
                 error: (e, st) => _ErrorCard(
@@ -174,12 +178,62 @@ class _Greeting extends StatelessWidget {
   }
 }
 
-/// Karta týdenního cíle s kruhovým ukazatelem.
+/// Panel pro změnu týdenního cíle (otevře se klepnutím na kartu cíle).
+void _showGoalSheet(BuildContext context) {
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheetContext) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        child: Consumer(
+          builder: (context, ref, _) {
+            final theme = Theme.of(context);
+            final goal = ref.watch(settingsProvider).value?.weeklyGoal ??
+                AppSettings.defaultWeeklyGoal;
+            return Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        AppStrings.weeklyGoal,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        AppStrings.weeklyGoalPerWeek,
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ],
+                  ),
+                ),
+                WeeklyGoalStepper(
+                  value: goal,
+                  onChanged: ref.read(settingsProvider.notifier).setWeeklyGoal,
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    ),
+  );
+}
+
+/// Karta týdenního cíle s kruhovým ukazatelem; klepnutím se cíl mění.
 class _WeeklyGoalCard extends StatelessWidget {
-  const _WeeklyGoalCard({required this.done, required this.goal});
+  const _WeeklyGoalCard({
+    required this.done,
+    required this.goal,
+    required this.onTap,
+  });
 
   final int done;
   final int goal;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -187,9 +241,11 @@ class _WeeklyGoalCard extends StatelessWidget {
     final remaining = goal - done;
     final subtitle = remaining <= 0
         ? AppStrings.weeklyGoalDone
-        : 'Ještě $remaining ${_workoutsWord(remaining)} do splnění.';
+        : 'Ještě ${czechPlural(remaining, 'trénink', 'tréninky', 'tréninků')} '
+            'do splnění.';
 
     return AppCard(
+      onTap: onTap,
       child: Row(
         children: [
           _ProgressRing(value: done, max: goal),
@@ -204,16 +260,17 @@ class _WeeklyGoalCard extends StatelessWidget {
               ],
             ),
           ),
+          Tooltip(
+            message: AppStrings.editWeeklyGoal,
+            child: Icon(
+              LucideIcons.pencil,
+              size: 16,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
         ],
       ),
     );
-  }
-
-  /// České skloňování: 1 trénink, 2–4 tréninky, 5+ tréninků.
-  static String _workoutsWord(int n) {
-    if (n == 1) return 'trénink';
-    if (n >= 2 && n <= 4) return 'tréninky';
-    return 'tréninků';
   }
 }
 
@@ -299,13 +356,15 @@ class _WeekStats extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(child: _Stat(value: '$sets', label: AppStrings.statSets)),
+            Expanded(
+              child: StatTile(value: '$sets', label: AppStrings.statSets),
+            ),
             DecoratedBox(
               decoration: BoxDecoration(border: Border(left: divider)),
               child: const SizedBox(width: 0),
             ),
             Expanded(
-              child: _Stat(
+              child: StatTile(
                 value: '$hours:${minutes.toString().padLeft(2, '0')}',
                 unit: 'h',
                 label: AppStrings.statTime,
@@ -316,7 +375,7 @@ class _WeekStats extends StatelessWidget {
               child: const SizedBox(width: 0),
             ),
             Expanded(
-              child: _Stat(
+              child: StatTile(
                 value: '$prs',
                 label: AppStrings.statPr,
                 highlighted: true,
@@ -324,55 +383,6 @@ class _WeekStats extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat({
-    required this.value,
-    required this.label,
-    this.unit,
-    this.highlighted = false,
-  });
-
-  final String value;
-  final String label;
-  final String? unit;
-  final bool highlighted;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 16, 10, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text.rich(
-            TextSpan(
-              text: value,
-              children: [
-                if (unit != null)
-                  TextSpan(
-                    text: unit,
-                    style: theme.textTheme.bodySmall?.copyWith(fontSize: 14),
-                  ),
-              ],
-            ),
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontSize: 24,
-              letterSpacing: -0.5,
-              color: highlighted ? AppColors.readableAccent(isDark) : null,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(label,
-              style: theme.textTheme.labelSmall?.copyWith(fontSize: 10)),
-        ],
       ),
     );
   }
@@ -403,10 +413,9 @@ class _LastWorkoutCardState extends ConsumerState<_LastWorkoutCard> {
         _showMessage(AppStrings.routineNotFound);
         return;
       }
-      final start = await ref.read(startWorkoutProvider.future);
-      final state = await start(userId: user.id, routine: routine);
-      ref.read(activeWorkoutProvider.notifier).init(state);
-      if (mounted) await context.push('/workout/${state.sessionId}');
+      // Společná cesta se zbytkem aplikace: zeptá se na běžící trénink
+      // i na nedokončený koncept, místo aby je tiše přepsala.
+      if (mounted) await startRoutineWorkout(context, ref, routine);
     } catch (e) {
       _showMessage(ErrorView.messageFor(e));
     } finally {
@@ -429,7 +438,7 @@ class _LastWorkoutCardState extends ConsumerState<_LastWorkoutCard> {
     final meta = [
       date,
       formatDurationShort(w.durationSeconds ?? 0),
-      if (w.setCount > 0) '${w.setCount} sérií',
+      if (w.setCount > 0) czechPlural(w.setCount, 'série', 'série', 'sérií'),
     ].join(' · ');
 
     return AppCard(

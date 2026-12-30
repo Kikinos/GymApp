@@ -1,29 +1,31 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gym_log/core/services/notification_service.dart';
+import 'package:gym_log/data/datasources/local/isar_local_datasource.dart';
+import 'package:gym_log/data/datasources/remote/exercise_db_datasource.dart';
+import 'package:gym_log/data/datasources/supabase/supabase_auth_datasource.dart';
+import 'package:gym_log/data/datasources/supabase/supabase_exercise_note_datasource.dart';
+import 'package:gym_log/data/datasources/supabase/supabase_routine_datasource.dart';
+import 'package:gym_log/data/datasources/supabase/supabase_workout_datasource.dart';
+import 'package:gym_log/data/repositories/auth_repository_impl.dart';
+import 'package:gym_log/data/repositories/exercise_note_repository_impl.dart';
+import 'package:gym_log/data/repositories/exercise_repository_impl.dart';
+import 'package:gym_log/data/repositories/profile_repository_impl.dart';
+import 'package:gym_log/data/repositories/routine_repository_impl.dart';
+import 'package:gym_log/data/repositories/settings_repository_impl.dart';
+import 'package:gym_log/data/repositories/workout_repository_impl.dart';
+import 'package:gym_log/domain/entities/app_user.dart';
+import 'package:gym_log/domain/repositories/auth_repository.dart';
+import 'package:gym_log/domain/repositories/exercise_note_repository.dart';
+import 'package:gym_log/domain/repositories/exercise_repository.dart';
+import 'package:gym_log/domain/repositories/profile_repository.dart';
+import 'package:gym_log/domain/repositories/routine_repository.dart';
+import 'package:gym_log/domain/repositories/settings_repository.dart';
+import 'package:gym_log/domain/repositories/workout_repository.dart';
+import 'package:gym_log/domain/usecases/check_personal_record.dart';
+import 'package:gym_log/domain/usecases/finish_workout.dart';
+import 'package:gym_log/domain/usecases/save_workout_draft.dart';
+import 'package:gym_log/domain/usecases/start_workout.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-
-import '../../data/datasources/local/isar_local_datasource.dart';
-import '../../data/datasources/remote/exercise_db_datasource.dart';
-import '../../data/datasources/supabase/supabase_auth_datasource.dart';
-import '../../data/datasources/supabase/supabase_routine_datasource.dart';
-import '../../data/datasources/supabase/supabase_workout_datasource.dart';
-import '../../data/repositories/auth_repository_impl.dart';
-import '../../data/repositories/exercise_repository_impl.dart';
-import '../../data/repositories/profile_repository_impl.dart';
-import '../../data/repositories/routine_repository_impl.dart';
-import '../../data/repositories/settings_repository_impl.dart';
-import '../../data/repositories/workout_repository_impl.dart';
-import '../../domain/repositories/auth_repository.dart';
-import '../../domain/repositories/exercise_repository.dart';
-import '../../domain/repositories/profile_repository.dart';
-import '../../domain/repositories/routine_repository.dart';
-import '../../domain/repositories/settings_repository.dart';
-import '../../domain/repositories/workout_repository.dart';
-import '../../domain/usecases/check_personal_record.dart';
-import '../../domain/usecases/finish_workout.dart';
-import '../../domain/usecases/save_workout_draft.dart';
-import '../../domain/usecases/start_workout.dart';
-import '../../core/services/notification_service.dart';
 
 // Core services
 final sharedPreferencesProvider =
@@ -36,7 +38,8 @@ final notificationServiceProvider = Provider<NotificationService>((ref) {
 });
 
 // Data sources
-final isarLocalDataSourceProvider = FutureProvider<IsarLocalDataSource>((ref) async {
+final isarLocalDataSourceProvider =
+    FutureProvider<IsarLocalDataSource>((ref) async {
   return IsarLocalDataSource();
 });
 
@@ -74,7 +77,8 @@ final profileRepositoryProvider = Provider<ProfileRepository>((ref) {
   return ProfileRepositoryImpl(ref.watch(supabaseProfileDataSourceProvider));
 });
 
-final routineRepositoryProvider = FutureProvider<RoutineRepository>((ref) async {
+final routineRepositoryProvider =
+    FutureProvider<RoutineRepository>((ref) async {
   final local = await ref.watch(isarLocalDataSourceProvider.future);
   return RoutineRepositoryImpl(
     remote: ref.watch(supabaseRoutineDataSourceProvider),
@@ -82,7 +86,12 @@ final routineRepositoryProvider = FutureProvider<RoutineRepository>((ref) async 
   );
 });
 
-final workoutRepositoryProvider = FutureProvider<WorkoutRepository>((ref) async {
+final exerciseNoteRepositoryProvider = Provider<ExerciseNoteRepository>((ref) {
+  return ExerciseNoteRepositoryImpl(SupabaseExerciseNoteDataSource());
+});
+
+final workoutRepositoryProvider =
+    FutureProvider<WorkoutRepository>((ref) async {
   final local = await ref.watch(isarLocalDataSourceProvider.future);
   return WorkoutRepositoryImpl(
     remote: ref.watch(supabaseWorkoutDataSourceProvider),
@@ -90,12 +99,14 @@ final workoutRepositoryProvider = FutureProvider<WorkoutRepository>((ref) async 
   );
 });
 
-final exerciseRepositoryProvider = FutureProvider<ExerciseRepository>((ref) async {
+final exerciseRepositoryProvider =
+    FutureProvider<ExerciseRepository>((ref) async {
   final dataSource = await ref.watch(exerciseDbDataSourceProvider.future);
   return ExerciseRepositoryImpl(dataSource);
 });
 
-final settingsRepositoryProvider = FutureProvider<SettingsRepository>((ref) async {
+final settingsRepositoryProvider =
+    FutureProvider<SettingsRepository>((ref) async {
   final prefs = await ref.watch(sharedPreferencesProvider.future);
   return SettingsRepositoryImpl(prefs);
 });
@@ -127,14 +138,14 @@ final checkPersonalRecordProvider = Provider<CheckPersonalRecord>((ref) {
 });
 
 // Auth state
-final authStateProvider = StreamProvider<AuthState>((ref) {
-  return ref.watch(authRepositoryProvider).authStateChanges;
+final authStateProvider = StreamProvider<AppUser?>((ref) {
+  return ref.watch(authRepositoryProvider).userChanges;
 });
 
-final currentUserProvider = Provider<User?>((ref) {
+final currentUserProvider = Provider<AppUser?>((ref) {
   final authAsync = ref.watch(authStateProvider);
   return authAsync.when(
-    data: (state) => state.session?.user,
+    data: (user) => user,
     loading: () => ref.read(authRepositoryProvider).currentUser,
     error: (_, __) => null,
   );

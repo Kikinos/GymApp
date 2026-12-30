@@ -1,13 +1,13 @@
 import 'dart:convert';
+import 'dart:developer' as developer;
 
 import 'package:dio/dio.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
-
-import '../../../core/errors/failures.dart';
-import '../../../core/network/request_throttle.dart';
-import '../../models/exercise_model.dart';
-import '../local/isar_local_datasource.dart';
-import '../local/local_records.dart';
+import 'package:gym_log/core/config/app_config.dart';
+import 'package:gym_log/core/errors/failures.dart';
+import 'package:gym_log/core/network/request_throttle.dart';
+import 'package:gym_log/data/datasources/local/isar_local_datasource.dart';
+import 'package:gym_log/data/datasources/local/local_records.dart';
+import 'package:gym_log/data/models/exercise_model.dart';
 
 /// ExerciseDB V1 API data source (oss.exercisedb.dev).
 class ExerciseDbDataSource {
@@ -15,20 +15,28 @@ class ExerciseDbDataSource {
     Dio? dio,
     IsarLocalDataSource? localDataSource,
     RequestThrottle? throttle,
-  })  : _dio = dio ?? Dio(),
+  })  : _dio = dio ?? Dio(_defaultOptions),
         _local = localDataSource,
         _throttle = throttle ?? RequestThrottle();
 
   static const baseUrl = 'https://oss.exercisedb.dev/api/v1';
   static const _cacheVersion = 'v3';
 
+  /// Bez timeoutů by požadavek na pomalé nebo zaseklé síti visel do
+  /// nekonečna a katalog by se jen točil. Po vypršení se použije cache.
+  static final _defaultOptions = BaseOptions(
+    connectTimeout: const Duration(seconds: 10),
+    sendTimeout: const Duration(seconds: 10),
+    receiveTimeout: const Duration(seconds: 20),
+  );
+
   final Dio _dio;
   final IsarLocalDataSource? _local;
   final RequestThrottle _throttle;
 
   Map<String, String> get _headers {
-    final apiKey = dotenv.env['EXERCISEDB_API_KEY'];
-    if (apiKey != null && apiKey.isNotEmpty) {
+    final apiKey = AppConfig.exerciseDbApiKey;
+    if (apiKey.isNotEmpty) {
       return {'X-API-Key': apiKey};
     }
     return {};
@@ -40,7 +48,13 @@ class ExerciseDbDataSource {
     String? targetMuscle,
     String? after,
   }) {
-    return '${_cacheVersion}_exercises_${query ?? ''}_${bodyPart ?? ''}_${targetMuscle ?? ''}_${after ?? ''}';
+    return [
+      '${_cacheVersion}_exercises',
+      query ?? '',
+      bodyPart ?? '',
+      targetMuscle ?? '',
+      after ?? '',
+    ].join('_');
   }
 
   Future<ExercisePageModel> fetchExercises({
@@ -88,7 +102,7 @@ class ExerciseDbDataSource {
 
         final data = response.data!;
         if (data['success'] != true) {
-          throw ServerFailure('Failed to load exercises');
+          throw const ServerFailure('Failed to load exercises');
         }
 
         final page = ExercisePageModel.fromApiJson(data);
@@ -127,10 +141,11 @@ class ExerciseDbDataSource {
   }
 
   Future<ExerciseModel?> getExerciseById(String id) async {
+    ExerciseModel? stale;
     if (_local != null) {
       final cached = await _local.getCachedExercise(id);
-      if (cached != null && await _local.isCacheValid(cached.cachedAt)) {
-        return ExerciseModel(
+      if (cached != null) {
+        final model = ExerciseModel(
           id: cached.exerciseId,
           name: cached.name,
           gifUrl: cached.gifUrl,
@@ -140,13 +155,17 @@ class ExerciseDbDataSource {
           secondaryMuscles: cached.secondaryMuscles,
           instructions: cached.instructions,
         );
+        if (await _local.isCacheValid(cached.cachedAt)) return model;
+        // Prošlá kopie poslouží, když server není dostupný.
+        stale = model;
       }
     }
 
     try {
       return await _throttle.run(() async {
         final response = await _dio.get<Map<String, dynamic>>(
-          '$baseUrl/exercises/$id',
+          // ID přichází i z adresy stránky — nesmí změnit cestu požadavku.
+          '$baseUrl/exercises/${Uri.encodeComponent(id)}',
           options: Options(headers: _headers),
         );
 
@@ -180,8 +199,12 @@ class ExerciseDbDataSource {
 
         return exercise;
       });
-    } on DioException {
-      return null;
+    } catch (e, st) {
+      developer.log('getExerciseById failed', error: e, stackTrace: st);
+      if (stale != null) return stale;
+      // Bez sítě a bez kopie: chyba (s možností zkusit znovu), ne
+      // „Cvik nenalezen“.
+      throw const ServerFailure('Network error loading exercise');
     }
   }
 

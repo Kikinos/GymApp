@@ -1,5 +1,5 @@
-import '../entities/active_workout.dart';
-import '../entities/profile.dart';
+import 'package:gym_log/domain/entities/active_workout.dart';
+import 'package:gym_log/domain/entities/profile.dart';
 
 /// Profile repository interface.
 abstract class ProfileRepository {

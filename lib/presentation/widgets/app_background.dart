@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../core/constants/app_colors.dart';
+import 'package:gym_log/core/constants/app_colors.dart';
 
 /// Čisté pozadí obrazovky podle designu — bez gradientů a dekorací.
 class AppBackground extends StatelessWidget {

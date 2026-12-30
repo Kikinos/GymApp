@@ -3,14 +3,13 @@ import 'dart:developer' as developer;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_strings.dart';
-import '../../../core/router/app_router.dart';
-import '../../providers/dependency_providers.dart';
-import '../../providers/settings_provider.dart';
-import '../../widgets/error_view.dart';
-import '../../widgets/section_header.dart';
+import 'package:gym_log/core/constants/app_colors.dart';
+import 'package:gym_log/core/constants/app_strings.dart';
+import 'package:gym_log/presentation/providers/dependency_providers.dart';
+import 'package:gym_log/presentation/providers/settings_provider.dart';
+import 'package:gym_log/presentation/router/app_router.dart';
+import 'package:gym_log/presentation/widgets/error_view.dart';
+import 'package:gym_log/presentation/widgets/section_header.dart';
 
 /// Onboarding screen for username setup.
 class OnboardingScreen extends ConsumerStatefulWidget {
@@ -43,7 +42,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       return 'Uživatelské jméno může mít maximálně 20 znaků.';
     }
     if (!_usernameRegex.hasMatch(username)) {
-      return 'Použijte pouze písmena, čísla a podtržítko.';
+      return 'Použij jen písmena, čísla a podtržítko.';
+    }
+    // Předpona dočasných jmen nových účtů — se jménem „user_…“ by
+    // aplikace výběr jména nabízela pořád dokola.
+    if (username.toLowerCase().startsWith('user_')) {
+      return 'Jména začínající „user_“ jsou vyhrazená.';
     }
     return null;
   }
@@ -61,8 +65,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     try {
       final user = ref.read(currentUserProvider);
       if (user == null) {
-        setState(() => _error =
-            'Nejste přihlášeni. Přihlaste se nebo potvrďte e-mail z registrace.');
+        setState(
+          () => _error = 'Nejsi přihlášený. Přihlas se nebo potvrď '
+              'e-mail z registrace.',
+        );
         return;
       }
 
@@ -70,13 +76,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       // to vrátí jako ValidationFailure s hláškou — zobrazí ji catch níže.
       final repo = ref.read(profileRepositoryProvider);
       await repo.updateUsername(userId: user.id, username: username);
-      ref.invalidate(profileProvider);
-      ref.invalidate(onboardingRequiredProvider);
+      ref
+        ..invalidate(profileProvider)
+        ..invalidate(onboardingRequiredProvider);
       if (mounted) {
         GoRouter.of(context).refresh();
       }
     } catch (e, st) {
-      // Dřív se ukazoval syrový text výjimky (SocketException, PostgrestException…).
+      // Dřív se ukazoval syrový text výjimky
+      // (SocketException, PostgrestException…).
       developer.log('onboarding failed', error: e, stackTrace: st);
       setState(() => _error = ErrorView.messageFor(e));
     } finally {
@@ -109,7 +117,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          'GYMLOG',
+                          AppStrings.appName,
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: AppColors.readableAccent(isDark),
                             fontWeight: FontWeight.w700,
@@ -117,8 +125,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                           ),
                         ),
                         const SizedBox(height: 26),
-                        const DotTitle(AppStrings.onboardingHeadline,
-                            fontSize: 44),
+                        const DotTitle(
+                          AppStrings.onboardingHeadline,
+                          fontSize: 44,
+                        ),
                         const SizedBox(height: 16),
                         Text(
                           AppStrings.onboardingSubtitle,
@@ -135,7 +145,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                             labelText: AppStrings.username,
                             floatingLabelBehavior: FloatingLabelBehavior.never,
                           ),
-                          textCapitalization: TextCapitalization.none,
                           autocorrect: false,
                           maxLength: 20,
                           validator: _validateUsername,

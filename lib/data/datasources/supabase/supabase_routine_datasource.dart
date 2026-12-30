@@ -1,6 +1,5 @@
+import 'package:gym_log/data/models/routine_model.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-
-import '../../models/routine_model.dart';
 
 /// Supabase routine CRUD data source.
 class SupabaseRoutineDataSource {

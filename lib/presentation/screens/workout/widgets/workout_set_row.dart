@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../../../core/constants/app_colors.dart';
-import '../../../../core/constants/app_strings.dart';
-import '../../../../core/utils/weight_formatter.dart';
-import '../../../../domain/entities/active_workout.dart';
+import 'package:gym_log/core/constants/app_colors.dart';
+import 'package:gym_log/core/constants/app_strings.dart';
+import 'package:gym_log/core/utils/weight_formatter.dart';
+import 'package:gym_log/domain/entities/active_workout.dart';
+
+/// Šířka sloupce s číslem série — v hlavičce i v řádcích stejná, aby
+/// sloupce lícovaly. Popisek „SÉRIE“ se do ní vejde na jeden řádek.
+const _setColumnWidth = 46.0;
 
 /// Hlavička tabulky sérií: SÉRIE · MINULE · KG · OPAK. · ✓
 class WorkoutSetHeader extends StatelessWidget {
@@ -21,7 +25,16 @@ class WorkoutSetHeader extends StatelessWidget {
     return ExcludeSemantics(
       child: Row(
         children: [
-          SizedBox(width: 30, child: Text('SÉRIE', style: style)),
+          SizedBox(
+            width: _setColumnWidth,
+            child: Text(
+              'SÉRIE',
+              style: style,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.fade,
+            ),
+          ),
           Expanded(flex: 2, child: Text('MINULE', style: style)),
           Expanded(flex: 3, child: Text(useLbs ? 'LBS' : 'KG', style: style)),
           const SizedBox(width: 8),
@@ -52,7 +65,8 @@ class WorkoutSetRow extends StatelessWidget {
   final bool isCurrent;
 
   /// Váha v kilogramech (převod z liber řeší řádek sám).
-  final ValueChanged<double> onWeightChanged;
+  /// null = série bez váhy (pole se vymazalo).
+  final ValueChanged<double?> onWeightChanged;
   final ValueChanged<int> onRepsChanged;
   final VoidCallback onToggle;
 
@@ -69,7 +83,7 @@ class WorkoutSetRow extends StatelessWidget {
       child: Row(
         children: [
           SizedBox(
-            width: 30,
+            width: _setColumnWidth,
             child: Text(
               '${set.setNumber}',
               style: theme.textTheme.titleSmall?.copyWith(
@@ -99,6 +113,12 @@ class WorkoutSetRow extends StatelessWidget {
                 highlighted: isCurrent,
                 semanticLabel: 'Série ${set.setNumber}, váha',
                 onChanged: (text) {
+                  // Prázdné pole = cvik bez zátěže (dřív se ignorovalo
+                  // a váha nešla vrátit na „bez váhy“).
+                  if (text.trim().isEmpty) {
+                    onWeightChanged(null);
+                    return;
+                  }
                   final kg = parseWeightToKg(text, useLbs: useLbs);
                   if (kg != null) onWeightChanged(kg.clamp(0, 1000).toDouble());
                 },

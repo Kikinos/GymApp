@@ -1,0 +1,14 @@
+{
+  "name": "progress-dev-tools",
+  "private": true,
+  "description": "Jen vývojové nástroje (Supabase CLI pro lokální databázi v Dockeru). Aplikace sama je ve Flutteru.",
+  "scripts": {
+    "local:up": "supabase start && docker compose up -d --build web-local",
+    "local:down": "docker compose stop web-local && supabase stop",
+    "local:reset": "supabase db reset",
+    "local:status": "supabase status"
+  },
+  "devDependencies": {
+    "supabase": "3.5.0"
+  }
+}

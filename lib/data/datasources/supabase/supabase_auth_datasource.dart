@@ -1,10 +1,9 @@
 import 'dart:developer' as developer;
 
+import 'package:gym_log/core/errors/auth_error_messages.dart';
+import 'package:gym_log/core/errors/failures.dart';
+import 'package:gym_log/data/models/profile_model.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-
-import '../../../core/errors/auth_error_messages.dart';
-import '../../../core/errors/failures.dart';
-import '../../models/profile_model.dart';
 
 /// Supabase authentication data source.
 class SupabaseAuthDataSource {
@@ -28,6 +27,9 @@ class SupabaseAuthDataSource {
       final message = czechAuthMessage(
         e.message,
         statusCode: int.tryParse(e.statusCode ?? ''),
+        code: e.code,
+        weakPasswordReasons:
+            e is AuthWeakPasswordException ? e.reasons : const [],
       );
       throw isNetworkErrorMessage(e.message)
           ? OfflineFailure(message)
@@ -61,6 +63,17 @@ class SupabaseAuthDataSource {
       'signUpWithEmail',
       () => _client.auth.signUp(email: email, password: password),
     );
+  }
+
+  /// Smaže účet na serveru (RPC delete_account) a pak relaci ukončí jen
+  /// lokálně — na serveru už uživatel neexistuje.
+  Future<void> deleteAccount() async {
+    await _guard('deleteAccount', () => _client.rpc<void>('delete_account'));
+    try {
+      await _client.auth.signOut();
+    } catch (_) {
+      // Relace smazaného účtu je neplatná; lokální úklid proběhl.
+    }
   }
 
   Future<void> signOut() async {

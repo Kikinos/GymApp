@@ -1,8 +1,7 @@
+import 'package:gym_log/data/datasources/supabase/supabase_auth_datasource.dart';
+import 'package:gym_log/domain/entities/app_user.dart';
+import 'package:gym_log/domain/repositories/auth_repository.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-
-import '../../core/services/session_preference.dart';
-import '../../domain/repositories/auth_repository.dart';
-import '../datasources/supabase/supabase_auth_datasource.dart';
 
 /// Auth repository implementation using Supabase.
 class AuthRepositoryImpl implements AuthRepository {
@@ -11,10 +10,14 @@ class AuthRepositoryImpl implements AuthRepository {
   final SupabaseAuthDataSource _dataSource;
 
   @override
-  Stream<AuthState> get authStateChanges => _dataSource.authStateChanges;
+  Stream<AppUser?> get userChanges => _dataSource.authStateChanges
+      .map((state) => _toAppUser(state.session?.user));
 
   @override
-  User? get currentUser => _dataSource.currentUser;
+  AppUser? get currentUser => _toAppUser(_dataSource.currentUser);
+
+  static AppUser? _toAppUser(User? user) =>
+      user == null ? null : AppUser(id: user.id, email: user.email);
 
   @override
   bool get isAuthenticated => currentUser != null;
@@ -23,29 +26,28 @@ class AuthRepositoryImpl implements AuthRepository {
   Future<void> signInWithEmail({
     required String email,
     required String password,
-    required bool staySignedIn,
   }) async {
     await _dataSource.signInWithEmail(email: email, password: password);
-    await SessionPreference.setStaySignedIn(staySignedIn);
   }
 
   @override
-  Future<AuthResponse> signUpWithEmail({
+  Future<SignUpResult> signUpWithEmail({
     required String email,
     required String password,
-    required bool staySignedIn,
   }) async {
     final response = await _dataSource.signUpWithEmail(
       email: email,
       password: password,
     );
-    await SessionPreference.setStaySignedIn(staySignedIn);
-    return response;
+    // Se zapnutým potvrzováním e-mailu Supabase relaci nevrátí.
+    return response.session == null
+        ? SignUpResult.confirmationRequired
+        : SignUpResult.signedIn;
   }
 
   @override
-  Future<void> signOut() async {
-    await SessionPreference.setStaySignedIn(false);
-    await _dataSource.signOut();
-  }
+  Future<void> signOut() => _dataSource.signOut();
+
+  @override
+  Future<void> deleteAccount() => _dataSource.deleteAccount();
 }

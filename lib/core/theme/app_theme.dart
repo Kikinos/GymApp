@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../constants/app_colors.dart';
+import 'package:gym_log/core/constants/app_colors.dart';
 
-/// Material 3 motiv GymLogu s typografií Space Grotesk.
+/// Material 3 motiv PRogressu s typografií Space Grotesk.
 ///
 /// Motivy se staví jednou a drží se v paměti — `AppTheme.dark()` se volá při
 /// každém překreslení kořenového widgetu a skládání textového motivu
@@ -42,7 +42,6 @@ abstract final class AppTheme {
       onError: isDark ? AppColors.onPrimary : Colors.white,
       surface: surface,
       onSurface: onTextSecondary,
-      onBackground: onText,
     );
 
     final base = GoogleFonts.spaceGroteskTextTheme(

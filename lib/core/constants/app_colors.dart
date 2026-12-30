@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// GymLog color palette — limetkový akcent na tmavě zelenočerné / světlé.
+/// PRogress color palette — limetkový akcent na tmavě zelenočerné / světlé.
 ///
 /// Limetka slouží jako **výplň** (tlačítka, přepínače, aktivní prvky), kde na
 /// ní leží tmavý text. Pro **text a ikony ve světlém režimu** se používá

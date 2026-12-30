@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
+import 'package:gym_log/core/constants/app_colors.dart';
 
-/// Sdílené gradienty a dekorace GymLogu.
+/// Sdílené gradienty a dekorace PRogressu.
 ///
 /// Limetková záře se kreslí jen v tmavém režimu — na světlém pozadí z ní
 /// zbude špinavý žlutý závoj. Světlý režim místo ní dostává neutrální stín.
@@ -15,8 +15,6 @@ abstract final class AppDecorations {
 
   static const accentGradient = LinearGradient(
     colors: [AppColors.primary, AppColors.primaryVariant],
-    begin: Alignment.centerLeft,
-    end: Alignment.centerRight,
   );
 
   static const heroGradient = LinearGradient(

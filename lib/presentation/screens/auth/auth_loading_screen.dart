@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_strings.dart';
-import '../../widgets/app_background.dart';
+import 'package:gym_log/core/constants/app_colors.dart';
+import 'package:gym_log/core/constants/app_strings.dart';
+import 'package:gym_log/presentation/widgets/app_background.dart';
 
 /// Splash shown while auth session and profile are resolved.
 class AuthLoadingScreen extends StatelessWidget {

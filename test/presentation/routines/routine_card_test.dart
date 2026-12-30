@@ -10,8 +10,8 @@ void main() {
       id: 'r1',
       userId: 'u1',
       name: 'Leg Day',
-      createdAt: DateTime(2025, 1, 1),
-      updatedAt: DateTime(2025, 6, 1),
+      createdAt: DateTime(2025),
+      updatedAt: DateTime(2025, 6),
       exercises: [
         const RoutineExercise(
           id: 'e1',

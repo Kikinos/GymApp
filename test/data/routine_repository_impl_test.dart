@@ -1,13 +1,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mocktail/mocktail.dart';
-
 import 'package:gym_log/data/datasources/local/isar_local_datasource.dart';
 import 'package:gym_log/data/datasources/supabase/supabase_routine_datasource.dart';
 import 'package:gym_log/data/models/routine_model.dart';
 import 'package:gym_log/data/repositories/routine_repository_impl.dart';
 import 'package:gym_log/domain/entities/routine.dart';
+import 'package:mocktail/mocktail.dart';
 
 class MockRoutineRemote extends Mock implements SupabaseRoutineDataSource {}
 
@@ -17,8 +16,8 @@ Routine _routine(String id, String name, {String userId = _user}) => Routine(
       id: id,
       userId: userId,
       name: name,
-      createdAt: DateTime(2026, 10, 1),
-      updatedAt: DateTime(2026, 10, 1),
+      createdAt: DateTime(2026, 10),
+      updatedAt: DateTime(2026, 10),
       exercises: const [
         RoutineExercise(
           id: 'ex-1',
@@ -127,5 +126,30 @@ void main() {
       () => remote.saveRoutine(any()),
       () => remote.getRoutines(_user),
     ]);
+  });
+
+  test('odhlášení smaže lokální rutiny, neodeslané ponechá', () async {
+    goOnline();
+    await repo.createRoutine(_routine('r1', 'Push'));
+    goOffline();
+    await repo.createRoutine(_routine('r2', 'Pull'));
+
+    await repo.clearLocalData(_user);
+
+    final left = await local.getLocalRoutines(_user);
+    expect(left.map((r) => r.routineId), ['r2']);
+    expect(left.single.pendingSync, isTrue);
+  });
+
+  test('smazání účtu nic neodesílá a smaže i neodeslané změny', () async {
+    goOffline();
+    await repo.createRoutine(_routine('r1', 'Push'));
+    goOnline();
+
+    await repo.clearLocalData(_user, keepPending: false);
+
+    // Účet na serveru už neexistuje, odeslání by jen selhalo.
+    verifyNever(() => remote.saveRoutine(any()));
+    expect(await local.getLocalRoutines(_user), isEmpty);
   });
 }

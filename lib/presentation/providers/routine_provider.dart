@@ -3,16 +3,21 @@ import 'dart:developer' as developer;
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../domain/entities/routine.dart';
-import 'dependency_providers.dart';
+import 'package:gym_log/domain/entities/routine.dart';
+import 'package:gym_log/presentation/providers/dependency_providers.dart';
 
 /// All routines for current user.
 final routinesProvider = FutureProvider<List<Routine>>((ref) async {
   final user = ref.watch(currentUserProvider);
+  // Po odhlášení se seznam sám vyprázdní.
   if (user == null) return [];
   final repo = await ref.watch(routineRepositoryProvider.future);
   return repo.getRoutines(user.id);
 });
+
+/// Rutiny, které uživatel právě smazal a ještě může smazání vrátit.
+/// Seznam je skryje, na serveru se smažou až po vypršení nabídky „Zpět“.
+final hiddenRoutineIdsProvider = StateProvider<Set<String>>((ref) => const {});
 
 /// Single routine by ID.
 final routineByIdProvider =
@@ -42,8 +47,11 @@ final routineSyncProvider = Provider<void>((ref) {
         await repo.syncPendingChanges(user.id);
         ref.invalidate(routinesProvider);
       } catch (e, st) {
-        developer.log('routine sync after reconnect failed',
-            error: e, stackTrace: st);
+        developer.log(
+          'routine sync after reconnect failed',
+          error: e,
+          stackTrace: st,
+        );
       }
     },
     // Na některých linuxových systémech chybí NetworkManager — synchronizace

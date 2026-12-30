@@ -1,4 +1,4 @@
-import '../entities/exercise.dart';
+import 'package:gym_log/domain/entities/exercise.dart';
 
 /// Exercise catalog repository interface.
 abstract class ExerciseRepository {

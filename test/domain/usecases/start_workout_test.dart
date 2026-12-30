@@ -1,12 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mocktail/mocktail.dart';
-
-import 'package:gym_log/domain/entities/active_workout.dart';
 import 'package:gym_log/domain/entities/routine.dart';
 import 'package:gym_log/domain/entities/workout_session.dart';
 import 'package:gym_log/domain/repositories/workout_repository.dart';
-import 'package:gym_log/domain/usecases/check_personal_record.dart';
 import 'package:gym_log/domain/usecases/start_workout.dart';
+import 'package:mocktail/mocktail.dart';
 
 class MockWorkoutRepository extends Mock implements WorkoutRepository {}
 
@@ -24,8 +21,8 @@ void main() {
       id: 'routine-1',
       userId: 'user-1',
       name: 'Push Day',
-      createdAt: DateTime(2025, 1, 1),
-      updatedAt: DateTime(2025, 1, 1),
+      createdAt: DateTime(2025),
+      updatedAt: DateTime(2025),
       exercises: [
         const RoutineExercise(
           id: 'ex-1',
@@ -41,18 +38,22 @@ void main() {
       ],
     );
 
-    when(() => repository.startWorkout(
-          userId: any(named: 'userId'),
-          routineId: any(named: 'routineId'),
-          routineName: any(named: 'routineName'),
-          exercises: any(named: 'exercises'),
-        )).thenAnswer((_) async => WorkoutSession(
-          id: 'session-1',
-          userId: 'user-1',
-          routineId: 'routine-1',
-          routineName: 'Push Day',
-          startedAt: DateTime(2025, 6, 17),
-        ));
+    when(
+      () => repository.startWorkout(
+        userId: any(named: 'userId'),
+        routineId: any(named: 'routineId'),
+        routineName: any(named: 'routineName'),
+        exercises: any(named: 'exercises'),
+      ),
+    ).thenAnswer(
+      (_) async => WorkoutSession(
+        id: 'session-1',
+        userId: 'user-1',
+        routineId: 'routine-1',
+        routineName: 'Push Day',
+        startedAt: DateTime(2025, 6, 17),
+      ),
+    );
 
     final state = await startWorkout(userId: 'user-1', routine: routine);
 

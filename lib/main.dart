@@ -1,39 +1,43 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gym_log/app/gym_log_app.dart';
+import 'package:gym_log/app/missing_config_app.dart';
+import 'package:gym_log/core/config/app_config.dart';
+import 'package:gym_log/core/services/notification_service.dart';
+import 'package:gym_log/data/datasources/local/local_db.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-
-import 'app/gym_log_app.dart';
-import 'core/services/notification_service.dart';
-import 'core/services/session_preference.dart';
-import 'data/datasources/local/local_db.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await initializeDateFormatting('cs');
-  await dotenv.load();
+  await AppConfig.load();
 
-  final supabaseUrl = dotenv.env['SUPABASE_URL'] ?? '';
-  final supabaseKey = dotenv.env['SUPABASE_ANON_KEY'] ?? '';
-
-  if (supabaseUrl.isNotEmpty && supabaseKey.isNotEmpty) {
-    await Supabase.initialize(url: supabaseUrl, anonKey: supabaseKey);
-    final staySignedIn = await SessionPreference.isStaySignedIn();
-    if (!staySignedIn) {
-      await Supabase.instance.client.auth.signOut(scope: SignOutScope.local);
-    }
+  // Bez adresy a klíče Supabase by aplikace spadla na první obrazovce.
+  // Místo toho řekne, co chybí.
+  if (!AppConfig.isComplete) {
+    runApp(const MissingConfigApp());
+    return;
   }
 
+  // publishableKey je nový název pro anonKey; anon klíč funguje i v něm.
+  await Supabase.initialize(
+    url: AppConfig.supabaseUrl,
+    publishableKey: AppConfig.supabaseAnonKey,
+  );
   await initLocalDb();
 
-  final notificationService = NotificationService();
+  // Uživatel zůstává přihlášený, dokud se sám neodhlásí. Rozpracovaný
+  // trénink tak přežije i ukončení aplikace systémem a aplikace funguje
+  // bez signálu; koncept je navíc vázaný na účet (WorkoutRepository).
+
+  // O povolení notifikací se žádá až při prvním tréninku nebo zapnutí
+  // připomínky, ne hned po spuštění.
   try {
-    await notificationService.initialize();
-    await notificationService.requestPermissions();
+    await NotificationService().initialize();
   } catch (_) {
-    // Notifications are optional (web / some Linux desktops).
+    // Notifikace jsou volitelné (web, některé linuxové desktopy).
   }
 
   runApp(

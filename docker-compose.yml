@@ -1,0 +1,24 @@
+services:
+  # Web proti cloudové Supabase:   docker compose up -d --build
+  web:
+    build: .
+    image: progress-web
+    ports:
+      # Jen na tomto počítači; zpřístupnění do sítě je vědomá volba.
+      - "127.0.0.1:8080:80"
+    # SUPABASE_URL, SUPABASE_ANON_KEY, EXERCISEDB_API_KEY
+    env_file: .env
+    restart: unless-stopped
+
+  # Web proti lokální Supabase v Dockeru (nejdřív `npx supabase start`):
+  #   docker compose up -d --build web-local
+  # Profil "local" znamená, že se nespouští s obyčejným `docker compose up`.
+  web-local:
+    build: .
+    image: progress-web
+    profiles: ["local"]
+    ports:
+      - "127.0.0.1:8081:80"
+    # Adresa a klíč lokální Supabase (viz README, "Lokální Supabase").
+    env_file: .env.local
+    restart: unless-stopped

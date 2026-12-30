@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:gym_log/core/constants/app_colors.dart';
+import 'package:gym_log/core/constants/app_strings.dart';
+import 'package:gym_log/core/errors/failures.dart';
+import 'package:gym_log/presentation/providers/dependency_providers.dart';
+import 'package:gym_log/presentation/screens/auth/auth_loading_screen.dart';
 import 'package:lucide_icons/lucide_icons.dart';
-
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_strings.dart';
-import '../../../core/errors/failures.dart';
-import '../../providers/dependency_providers.dart';
-import 'auth_loading_screen.dart';
 
 /// Přihlášení e-mailem a heslem.
 class LoginScreen extends ConsumerStatefulWidget {
@@ -21,7 +20,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _isLoading = false;
-  bool _staySignedIn = false;
   bool _obscurePassword = true;
   String? _error;
 
@@ -55,7 +53,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       await ref.read(authRepositoryProvider).signInWithEmail(
             email: _emailController.text.trim(),
             password: _passwordController.text,
-            staySignedIn: _staySignedIn,
           );
       if (mounted) GoRouter.of(context).refresh();
     } on Failure catch (e) {
@@ -97,7 +94,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'GYMLOG',
+                        AppStrings.appName,
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: accent,
                           fontWeight: FontWeight.w700,
@@ -170,21 +167,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         textInputAction: TextInputAction.done,
                         autofillHints: const [AutofillHints.password],
                         onSubmitted: (_) => _signIn(),
-                      ),
-                      const SizedBox(height: 4),
-                      CheckboxListTile(
-                        value: _staySignedIn,
-                        onChanged: _isLoading
-                            ? null
-                            : (value) =>
-                                setState(() => _staySignedIn = value ?? false),
-                        title: Text(
-                          AppStrings.staySignedIn,
-                          style: theme.textTheme.bodyMedium,
-                        ),
-                        controlAffinity: ListTileControlAffinity.leading,
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
                       ),
                       if (_error != null) ...[
                         const SizedBox(height: 4),

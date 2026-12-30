@@ -1,0 +1,24 @@
+# Do build kontextu nepatří tajemství ani lokální build/cache.
+.env
+.git
+.dart_tool
+.idea
+.vscode
+build
+coverage
+**/*.g.dart
+
+# Nativní platformy se pro web nebuildují.
+android
+ios
+linux
+windows
+macos
+.env.local
+node_modules
+supabase
+package.json
+package-lock.json
+
+# Dokumentace (PDF) do webového image nepatří.
+dokumentace

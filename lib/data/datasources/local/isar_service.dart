@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
+import 'package:gym_log/data/datasources/local/isar_schemas.dart';
 import 'package:isar/isar.dart';
-
-import 'isar_schemas.dart';
 
 /// Opens and provides the Isar database instance.
 class IsarService {
@@ -22,7 +21,7 @@ class IsarService {
   static Future<Isar?> init(String directory) async {
     if (kIsWeb) return null;
     if (_instance != null && _instance!.isOpen) return _instance;
-    _instance = await Isar.open(
+    return _instance = await Isar.open(
       [
         CachedExerciseEntitySchema,
         CachedExerciseListEntitySchema,
@@ -31,7 +30,6 @@ class IsarService {
       ],
       directory: directory,
     );
-    return _instance;
   }
 
   static Future<void> close() async {

@@ -31,8 +31,8 @@ class RoutineExercise {
     required this.id,
     required this.exerciseId,
     required this.exerciseName,
-    this.exerciseGifUrl,
     required this.orderIndex,
+    this.exerciseGifUrl,
     List<RoutineSetPlan>? sets,
   }) : sets = sets ?? const [RoutineSetPlan(id: 'default')];
 

@@ -1,11 +1,10 @@
 import 'dart:developer' as developer;
 
 import 'package:flutter/material.dart';
+import 'package:gym_log/core/constants/app_strings.dart';
+import 'package:gym_log/core/errors/auth_error_messages.dart';
+import 'package:gym_log/core/errors/failures.dart';
 import 'package:lucide_icons/lucide_icons.dart';
-
-import '../../core/constants/app_strings.dart';
-import '../../core/errors/auth_error_messages.dart';
-import '../../core/errors/failures.dart';
 
 /// Chybový stav obrazovky se srozumitelnou hláškou a tlačítkem Zkusit znovu.
 ///
@@ -29,9 +28,18 @@ class ErrorView extends StatelessWidget {
 
   /// Přeloží výjimku na větu pro uživatele.
   static String messageFor(Object? error) {
+    // Zprávy ServerFailure jsou technické (anglicky) — uživatel dostane
+    // českou verzi.
+    if (error is ServerFailure) {
+      return error.message.startsWith('Network')
+          ? AppStrings.errorNoConnection
+          : AppStrings.errorGeneric;
+    }
     if (error is Failure) return error.message;
     if (error == null) return AppStrings.errorGeneric;
     final raw = error.toString();
+    // Kvóta v databázi (migrace security_hardening).
+    if (raw.contains('54000')) return AppStrings.errorQuota;
     return isNetworkErrorMessage(raw)
         ? AppStrings.errorNoConnection
         : AppStrings.errorGeneric;

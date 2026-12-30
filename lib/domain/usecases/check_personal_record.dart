@@ -1,5 +1,5 @@
-import '../../core/utils/one_rep_max.dart';
-import '../entities/workout_session.dart';
+import 'package:gym_log/core/utils/one_rep_max.dart';
+import 'package:gym_log/domain/entities/workout_session.dart';
 
 /// Rozhodne, zda dokončená série překonává osobní rekord.
 ///

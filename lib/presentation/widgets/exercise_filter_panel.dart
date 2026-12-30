@@ -1,17 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/constants/app_colors.dart';
-import '../providers/exercise_provider.dart';
-import 'exercise_labels.dart';
+import 'package:gym_log/core/constants/app_colors.dart';
+import 'package:gym_log/presentation/providers/exercise_provider.dart';
+import 'package:gym_log/presentation/widgets/exercise_labels.dart';
 
 /// Muscle-group filter chips for exercise lists.
 class ExerciseFilterPanel extends ConsumerWidget {
-  const ExerciseFilterPanel({super.key});
+  const ExerciseFilterPanel({required this.scope, super.key});
+
+  /// Který stav vyhledávání panel filtruje (katalog, nebo výběr cviku).
+  final ExerciseSearchScope scope;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(exerciseSearchProvider);
+    final search = exerciseSearchProvider(scope);
+    final state = ref.watch(search);
     final muscles = ref.watch(muscleListProvider);
 
     return Column(
@@ -53,17 +57,13 @@ class ExerciseFilterPanel extends ConsumerWidget {
               _FilterChip(
                 label: 'Vše',
                 selected: state.selectedTargetMuscle == null,
-                onTap: () => ref
-                    .read(exerciseSearchProvider.notifier)
-                    .selectTargetMuscle(null),
+                onTap: () => ref.read(search.notifier).selectTargetMuscle(null),
               ),
               ...popularMuscles.map(
                 (m) => _FilterChip(
                   label: muscleLabel(m),
                   selected: state.selectedTargetMuscle == m,
-                  onTap: () => ref
-                      .read(exerciseSearchProvider.notifier)
-                      .selectTargetMuscle(m),
+                  onTap: () => ref.read(search.notifier).selectTargetMuscle(m),
                 ),
               ),
               _FilterChip(
@@ -93,7 +93,9 @@ class ExerciseFilterPanel extends ConsumerWidget {
       builder: (ctx) => _MusclePickerSheet(muscles: allMuscles),
     );
     if (selected == null) return;
-    ref.read(exerciseSearchProvider.notifier).selectTargetMuscle(selected);
+    ref
+        .read(exerciseSearchProvider(scope).notifier)
+        .selectTargetMuscle(selected);
   }
 }
 
@@ -110,7 +112,10 @@ class _FilterRow extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         children: children
-            .map((c) => Padding(padding: const EdgeInsets.only(right: 8), child: c))
+            .map(
+              (c) =>
+                  Padding(padding: const EdgeInsets.only(right: 8), child: c),
+            )
             .toList(),
       ),
     );
@@ -185,7 +190,10 @@ class _MusclePickerSheetState extends State<_MusclePickerSheet> {
       child: Column(
         children: [
           const SizedBox(height: 12),
-          Text('Vyber svalovou skupinu', style: Theme.of(context).textTheme.titleLarge),
+          Text(
+            'Vyber svalovou skupinu',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
           Padding(
             padding: const EdgeInsets.all(16),
             child: TextField(

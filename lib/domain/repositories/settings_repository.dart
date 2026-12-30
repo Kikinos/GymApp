@@ -1,4 +1,4 @@
-import '../entities/active_workout.dart';
+import 'package:gym_log/domain/entities/app_settings.dart';
 
 /// Local settings repository interface.
 abstract class SettingsRepository {

@@ -1,17 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:gym_log/core/constants/app_colors.dart';
+import 'package:gym_log/core/constants/app_strings.dart';
+import 'package:gym_log/core/theme/app_decorations.dart';
+import 'package:gym_log/presentation/providers/dependency_providers.dart';
+import 'package:gym_log/presentation/providers/routine_provider.dart';
+import 'package:gym_log/presentation/screens/routines/widgets/routine_exercise_plan_card.dart';
+import 'package:gym_log/presentation/widgets/error_view.dart';
+import 'package:gym_log/presentation/widgets/section_header.dart';
+import 'package:gym_log/presentation/widgets/start_workout.dart';
 import 'package:lucide_icons/lucide_icons.dart';
-
-import '../../../core/constants/app_colors.dart';
-import '../../widgets/error_view.dart';
-import '../../../core/constants/app_strings.dart';
-import '../../../core/theme/app_decorations.dart';
-import '../../providers/dependency_providers.dart';
-import '../../providers/routine_provider.dart';
-import '../../widgets/section_header.dart';
-import '../../widgets/start_workout.dart';
-import 'widgets/routine_exercise_plan_card.dart';
 
 /// Routine detail — view plan and start workout.
 class RoutineDetailScreen extends ConsumerWidget {
@@ -147,7 +146,11 @@ class RoutineDetailScreen extends ConsumerWidget {
                 )
               else
                 ...routine.exercises.map(
-                  (ex) => RoutineExercisePlanCard(exercise: ex),
+                  (ex) => RoutineExercisePlanCard(
+                    exercise: ex,
+                    onOpenDetail: () =>
+                        context.push('/exercise/${ex.exerciseId}'),
+                  ),
                 ),
             ],
           );

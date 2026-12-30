@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:gym_log/core/constants/app_colors.dart';
+import 'package:gym_log/core/constants/app_strings.dart';
+import 'package:gym_log/core/errors/failures.dart';
+import 'package:gym_log/core/utils/password_policy.dart';
+import 'package:gym_log/domain/entities/app_user.dart';
+import 'package:gym_log/presentation/providers/dependency_providers.dart';
+import 'package:gym_log/presentation/widgets/password_checklist.dart';
+import 'package:gym_log/presentation/widgets/section_header.dart';
 import 'package:lucide_icons/lucide_icons.dart';
-
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_strings.dart';
-import '../../../core/errors/failures.dart';
-import '../../providers/dependency_providers.dart';
-import '../../widgets/section_header.dart';
 
 /// Registration screen.
 class RegisterScreen extends ConsumerStatefulWidget {
@@ -21,25 +23,61 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _isLoading = false;
-  bool _staySignedIn = false;
   bool _obscurePassword = true;
+
+  /// Uživatel už zkusil odeslat formulář — nesplněné požadavky na heslo
+  /// se v checklistu zvýrazní červeně.
+  bool _submitted = false;
   String? _error;
   String? _info;
 
   @override
+  void initState() {
+    super.initState();
+    _passwordController.addListener(_onPasswordChanged);
+  }
+
+  @override
   void dispose() {
+    _passwordController.removeListener(_onPasswordChanged);
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
+  /// Checklist se překresluje při každém znaku. Jakmile heslo vyhoví,
+  /// zmizí i hláška o nesplněných požadavcích.
+  void _onPasswordChanged() {
+    setState(() {
+      if (_error == AppStrings.errorPasswordRules &&
+          unmetPasswordRules(_passwordController.text).isEmpty) {
+        _error = null;
+      }
+    });
+  }
+
   Future<void> _register() async {
-    if (_emailController.text.trim().isEmpty) {
+    final email = _emailController.text.trim();
+    if (email.isEmpty) {
       setState(() => _error = AppStrings.errorEmailRequired);
       return;
     }
+    if (!looksLikeEmail(email)) {
+      setState(() => _error = AppStrings.errorInvalidEmail);
+      return;
+    }
     if (_passwordController.text.isEmpty) {
-      setState(() => _error = AppStrings.errorPasswordRequired);
+      setState(() {
+        _submitted = true;
+        _error = AppStrings.errorPasswordRequired;
+      });
+      return;
+    }
+    if (unmetPasswordRules(_passwordController.text).isNotEmpty) {
+      setState(() {
+        _submitted = true;
+        _error = AppStrings.errorPasswordRules;
+      });
       return;
     }
     setState(() {
@@ -48,19 +86,17 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       _info = null;
     });
     try {
-      final response = await ref.read(authRepositoryProvider).signUpWithEmail(
-            email: _emailController.text.trim(),
+      final result = await ref.read(authRepositoryProvider).signUpWithEmail(
+            email: email,
             password: _passwordController.text,
-            staySignedIn: _staySignedIn,
           );
 
       if (!mounted) return;
 
-      if (response.session == null) {
+      if (result == SignUpResult.confirmationRequired) {
         setState(() {
-          _info =
-              'Účet byl vytvořen. Zkontrolujte e-mail a potvrďte registraci, '
-              'pak se přihlaste.';
+          _info = 'Účet je vytvořený. Zkontroluj e-mail a potvrď registraci, '
+              'pak se přihlas.';
         });
         return;
       }
@@ -100,7 +136,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'GYMLOG',
+                        AppStrings.appName,
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: accent,
                           fontWeight: FontWeight.w700,
@@ -156,20 +192,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         autofillHints: const [AutofillHints.newPassword],
                         onSubmitted: (_) => _register(),
                       ),
-                      const SizedBox(height: 4),
-                      CheckboxListTile(
-                        value: _staySignedIn,
-                        onChanged: _isLoading
-                            ? null
-                            : (value) =>
-                                setState(() => _staySignedIn = value ?? false),
-                        title: Text(
-                          AppStrings.staySignedIn,
-                          style: theme.textTheme.bodyMedium,
-                        ),
-                        controlAffinity: ListTileControlAffinity.leading,
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
+                      const SizedBox(height: 12),
+                      PasswordChecklist(
+                        password: _passwordController.text,
+                        highlightUnmet: _submitted,
                       ),
                       if (_error != null) ...[
                         const SizedBox(height: 4),

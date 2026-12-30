@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:gym_log/core/constants/app_colors.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
-import '../../core/constants/app_colors.dart';
-import '../../core/theme/app_decorations.dart';
-
-/// Reusable empty state widget.
+/// Prázdný stav seznamu: ikona v rámečku, zpráva, nápověda a akce.
+///
+/// Vzhledem odpovídá kartám aplikace — tmavá dlaždice s obrysem a ikonou
+/// v barvě akcentu (dřív gradientový kroužek ze starého designu).
 class EmptyState extends StatelessWidget {
   const EmptyState({
     required this.message,
+    this.hint,
     this.icon,
     this.actionLabel,
     this.onAction,
@@ -15,45 +17,56 @@ class EmptyState extends StatelessWidget {
   });
 
   final String message;
+
+  /// Doplňující věta pod zprávou (co udělat dál).
+  final String? hint;
   final IconData? icon;
   final String? actionLabel;
   final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              padding: const EdgeInsets.all(16),
+              width: 72,
+              height: 72,
               decoration: BoxDecoration(
-                gradient: AppDecorations.primaryGradient,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.primary.withValues(alpha: 0.3),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
+                borderRadius: BorderRadius.circular(22),
+                color: isDark
+                    ? AppColors.surfaceVariant
+                    : AppColors.lightSurfaceVariant,
+                border: Border.all(
+                  color: isDark ? AppColors.outline : AppColors.lightOutline,
+                ),
               ),
               child: Icon(
                 icon ?? LucideIcons.dumbbell,
-                size: 32,
-                color: AppColors.onPrimary,
+                size: 30,
+                color: AppColors.readableAccent(isDark),
               ),
             ),
             const SizedBox(height: 20),
             Text(
               message,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    color: Theme.of(context).colorScheme.onBackground,
-                  ),
+              style: theme.textTheme.titleMedium,
             ),
+            if (hint != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                hint!,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium,
+              ),
+            ],
             if (actionLabel != null && onAction != null) ...[
               const SizedBox(height: 20),
               FilledButton(onPressed: onAction, child: Text(actionLabel!)),

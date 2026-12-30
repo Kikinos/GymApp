@@ -1,4 +1,4 @@
-import '../../domain/entities/routine.dart';
+import 'package:gym_log/domain/entities/routine.dart';
 
 /// Routine set plan data model.
 class RoutineSetPlanModel {
@@ -8,10 +8,6 @@ class RoutineSetPlanModel {
     this.weight,
   });
 
-  final String id;
-  final int? reps;
-  final double? weight;
-
   factory RoutineSetPlanModel.fromJson(Map<String, dynamic> json) {
     return RoutineSetPlanModel(
       id: json['id'] as String,
@@ -19,6 +15,18 @@ class RoutineSetPlanModel {
       weight: (json['weight'] as num?)?.toDouble(),
     );
   }
+
+  factory RoutineSetPlanModel.fromEntity(RoutineSetPlan entity) {
+    return RoutineSetPlanModel(
+      id: entity.id,
+      reps: entity.reps,
+      weight: entity.weight,
+    );
+  }
+
+  final String id;
+  final int? reps;
+  final double? weight;
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -31,14 +39,6 @@ class RoutineSetPlanModel {
         reps: reps,
         weight: weight,
       );
-
-  factory RoutineSetPlanModel.fromEntity(RoutineSetPlan entity) {
-    return RoutineSetPlanModel(
-      id: entity.id,
-      reps: entity.reps,
-      weight: entity.weight,
-    );
-  }
 }
 
 /// Routine exercise data model.
@@ -47,17 +47,10 @@ class RoutineExerciseModel {
     required this.id,
     required this.exerciseId,
     required this.exerciseName,
-    this.exerciseGifUrl,
     required this.orderIndex,
+    this.exerciseGifUrl,
     this.sets = const [],
   });
-
-  final String id;
-  final String exerciseId;
-  final String exerciseName;
-  final String? exerciseGifUrl;
-  final int orderIndex;
-  final List<RoutineSetPlanModel> sets;
 
   factory RoutineExerciseModel.fromJson(Map<String, dynamic> json) {
     return RoutineExerciseModel(
@@ -69,6 +62,24 @@ class RoutineExerciseModel {
       sets: _parseSets(json),
     );
   }
+
+  factory RoutineExerciseModel.fromEntity(RoutineExercise entity) {
+    return RoutineExerciseModel(
+      id: entity.id,
+      exerciseId: entity.exerciseId,
+      exerciseName: entity.exerciseName,
+      exerciseGifUrl: entity.exerciseGifUrl,
+      orderIndex: entity.orderIndex,
+      sets: entity.sets.map(RoutineSetPlanModel.fromEntity).toList(),
+    );
+  }
+
+  final String id;
+  final String exerciseId;
+  final String exerciseName;
+  final String? exerciseGifUrl;
+  final int orderIndex;
+  final List<RoutineSetPlanModel> sets;
 
   /// Série cviku.
   ///
@@ -111,17 +122,6 @@ class RoutineExerciseModel {
         orderIndex: orderIndex,
         sets: sets.map((s) => s.toEntity()).toList(),
       );
-
-  factory RoutineExerciseModel.fromEntity(RoutineExercise entity) {
-    return RoutineExerciseModel(
-      id: entity.id,
-      exerciseId: entity.exerciseId,
-      exerciseName: entity.exerciseName,
-      exerciseGifUrl: entity.exerciseGifUrl,
-      orderIndex: entity.orderIndex,
-      sets: entity.sets.map(RoutineSetPlanModel.fromEntity).toList(),
-    );
-  }
 }
 
 /// Routine data model.
@@ -134,13 +134,6 @@ class RoutineModel {
     required this.updatedAt,
     this.exercises = const [],
   });
-
-  final String id;
-  final String userId;
-  final String name;
-  final DateTime createdAt;
-  final DateTime updatedAt;
-  final List<RoutineExerciseModel> exercises;
 
   factory RoutineModel.fromJson(Map<String, dynamic> json) {
     final exercisesJson = json['routine_exercises'] as List<dynamic>? ?? [];
@@ -156,6 +149,24 @@ class RoutineModel {
         ..sort((a, b) => a.orderIndex.compareTo(b.orderIndex)),
     );
   }
+
+  factory RoutineModel.fromEntity(Routine entity) {
+    return RoutineModel(
+      id: entity.id,
+      userId: entity.userId,
+      name: entity.name,
+      createdAt: entity.createdAt,
+      updatedAt: entity.updatedAt,
+      exercises: entity.exercises.map(RoutineExerciseModel.fromEntity).toList(),
+    );
+  }
+
+  final String id;
+  final String userId;
+  final String name;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final List<RoutineExerciseModel> exercises;
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -174,15 +185,4 @@ class RoutineModel {
         updatedAt: updatedAt,
         exercises: exercises.map((e) => e.toEntity()).toList(),
       );
-
-  factory RoutineModel.fromEntity(Routine entity) {
-    return RoutineModel(
-      id: entity.id,
-      userId: entity.userId,
-      name: entity.name,
-      createdAt: entity.createdAt,
-      updatedAt: entity.updatedAt,
-      exercises: entity.exercises.map(RoutineExerciseModel.fromEntity).toList(),
-    );
-  }
 }

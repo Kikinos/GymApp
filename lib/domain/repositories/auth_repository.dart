@@ -1,20 +1,24 @@
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:gym_log/domain/entities/app_user.dart';
 
-/// Authentication repository interface.
+/// Přihlášení a registrace (implementace: Supabase Auth).
 abstract class AuthRepository {
-  Stream<AuthState> get authStateChanges;
-  User? get currentUser;
+  /// Přihlášený uživatel při každé změně (přihlášení, odhlášení, obnovení
+  /// relace); `null` = nikdo není přihlášený.
+  Stream<AppUser?> get userChanges;
+  AppUser? get currentUser;
   bool get isAuthenticated;
 
   Future<void> signInWithEmail({
     required String email,
     required String password,
-    required bool staySignedIn,
   });
-  Future<AuthResponse> signUpWithEmail({
+  Future<SignUpResult> signUpWithEmail({
     required String email,
     required String password,
-    required bool staySignedIn,
   });
   Future<void> signOut();
+
+  /// Smaže účet přihlášeného uživatele i všechna jeho data na serveru
+  /// a ukončí relaci. Vyžaduje připojení.
+  Future<void> deleteAccount();
 }

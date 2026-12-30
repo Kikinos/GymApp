@@ -3,7 +3,15 @@ include: package:very_good_analysis/analysis_options.yaml
 linter:
   rules:
     public_member_api_docs: false
+    # Barvy a dekorace podle motivu: AppColors.dangerFor(isDark) je kratší
+    # a čitelnější než pojmenovaný parametr v desítkách volání.
+    avoid_positional_boolean_parameters: false
+    # Závislosti v pubspec.yaml jsou seskupené podle účelu s komentáři.
+    sort_pub_dependencies: false
 
 analyzer:
+  # Kód generovaný Isarem (build_runner) se ručně neupravuje.
+  exclude:
+    - "**/*.g.dart"
   errors:
     invalid_annotation_target: ignore

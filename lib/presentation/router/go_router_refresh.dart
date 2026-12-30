@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:go_router/go_router.dart' show GoRouter;
 
 /// Notifies [GoRouter] to re-run redirects when auth state changes.
 class GoRouterRefreshStream extends ChangeNotifier {

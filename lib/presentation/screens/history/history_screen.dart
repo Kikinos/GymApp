@@ -1,170 +1,239 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:gym_log/core/constants/app_strings.dart';
+import 'package:gym_log/core/utils/calendar_grid.dart';
+import 'package:gym_log/core/utils/czech_plural.dart';
+import 'package:gym_log/core/utils/duration_formatter.dart';
+import 'package:gym_log/domain/entities/workout_session.dart';
+import 'package:gym_log/presentation/providers/history_provider.dart';
+import 'package:gym_log/presentation/widgets/empty_state.dart';
+import 'package:gym_log/presentation/widgets/error_view.dart';
+import 'package:gym_log/presentation/widgets/history_calendar.dart';
+import 'package:gym_log/presentation/widgets/record_badge.dart';
+import 'package:gym_log/presentation/widgets/section_header.dart';
 import 'package:intl/intl.dart';
+import 'package:lucide_icons/lucide_icons.dart';
 
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_strings.dart';
-import '../../../core/utils/czech_plural.dart';
-import '../../../core/utils/duration_formatter.dart';
-import '../../../domain/entities/workout_session.dart';
-import '../../providers/history_provider.dart';
-import '../../widgets/empty_state.dart';
-import '../../widgets/error_view.dart';
-import '../../widgets/section_header.dart';
-
-/// Historie tréninků jako časová osa.
-class HistoryScreen extends ConsumerWidget {
+/// Historie tréninků jako měsíční kalendář. Dny s tréninkem jsou
+/// zvýrazněné a otevřou detail; pod kalendářem jsou tréninky měsíce.
+class HistoryScreen extends ConsumerStatefulWidget {
   const HistoryScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final history = ref.watch(workoutHistoryProvider);
+  ConsumerState<HistoryScreen> createState() => _HistoryScreenState();
+}
+
+class _HistoryScreenState extends ConsumerState<HistoryScreen> {
+  /// Měsíc zvolený uživatelem. Dokud nic nezvolí, ukazuje se měsíc
+  /// posledního tréninku — jinak by po delší pauze viděl prázdný kalendář.
+  DateTime? _month;
+
+  @override
+  Widget build(BuildContext context) {
+    final last = ref.watch(lastWorkoutProvider);
+
+    final Widget body;
+    if (_month == null && last.isLoading && !last.hasValue) {
+      body = const Center(child: CircularProgressIndicator());
+    } else if (_month == null && last.hasError && !last.hasValue) {
+      body = ErrorView(
+        error: last.error,
+        onRetry: () => ref.invalidate(lastWorkoutProvider),
+      );
+    } else if (_month == null && last.valueOrNull == null) {
+      body = const EmptyState(
+        message: AppStrings.noHistory,
+        hint: AppStrings.noHistoryHint,
+        icon: LucideIcons.history,
+      );
+    } else {
+      final month = _month ??
+          monthOf(last.valueOrNull?.startedAt.toLocal() ?? DateTime.now());
+      body = _MonthView(
+        month: month,
+        latestId: last.valueOrNull?.id,
+        onMonthChanged: (m) => setState(() => _month = m),
+      );
+    }
 
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: const GymAppBar(title: AppStrings.history),
-      body: history.when(
-        data: (sessions) {
-          if (sessions.isEmpty) {
-            return const EmptyState(message: AppStrings.noHistory);
-          }
-          // Položky se připraví jednou mimo builder. Dřív se historie
-          // seskupovala při každém překreslení a hledala přes elementAt(),
-          // což dávalo kvadratickou složitost.
-          final items = _buildItems(sessions);
+      body: body,
+    );
+  }
+}
 
-          return RefreshIndicator(
-            onRefresh: () async {
-              ref.invalidate(workoutHistoryProvider);
-              await ref.read(workoutHistoryProvider.future);
-            },
-            child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
-              itemCount: items.length,
-              itemBuilder: (context, index) => _TimelineRow(
-                item: items[index],
-                isFirst: index == 0,
+class _MonthView extends ConsumerWidget {
+  const _MonthView({
+    required this.month,
+    required this.latestId,
+    required this.onMonthChanged,
+  });
+
+  final DateTime month;
+
+  /// Poslední trénink vůbec — jeho karta je zvýrazněná.
+  final String? latestId;
+  final ValueChanged<DateTime> onMonthChanged;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final async = ref.watch(historyMonthProvider(month));
+    final recordCounts =
+        ref.watch(recordCountBySessionProvider).valueOrNull ?? const {};
+    final sessions = async.valueOrNull ?? const <WorkoutSession>[];
+    final counts = countByDay(sessions, (s) => s.startedAt);
+
+    Future<void> refresh() async {
+      ref
+        ..invalidate(recordCountBySessionProvider)
+        ..invalidate(lastWorkoutProvider)
+        ..invalidate(historyMonthProvider(month));
+      await ref.read(historyMonthProvider(month).future);
+    }
+
+    void openDay(DateTime day) {
+      final ofDay = [
+        for (final s in sessions)
+          if (dayOf(s.startedAt.toLocal()) == day) s,
+      ];
+      if (ofDay.isEmpty) return;
+      if (ofDay.length == 1) {
+        context.push('/history/${ofDay.single.id}');
+        return;
+      }
+      _showDaySheet(context, day, ofDay, recordCounts);
+    }
+
+    final Widget content;
+    if (async.hasError && sessions.isEmpty) {
+      content = ErrorView(
+        error: async.error,
+        compact: true,
+        onRetry: () => ref.invalidate(historyMonthProvider(month)),
+      );
+    } else if (async.isLoading && sessions.isEmpty) {
+      // Kolečko se točí v hlavičce kalendáře.
+      content = const SizedBox.shrink();
+    } else if (sessions.isEmpty) {
+      content = Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child:
+            Text(AppStrings.monthNoWorkouts, style: theme.textTheme.bodyMedium),
+      );
+    } else {
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final s in sessions)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: _SessionEntry(
+                session: s,
+                highlighted: s.id == latestId,
+                recordCount: recordCounts[s.id] ?? 0,
               ),
             ),
-          );
-        },
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, st) => ErrorView(
-          error: e,
-          stackTrace: st,
-          onRetry: () => ref.invalidate(workoutHistoryProvider),
-        ),
+        ],
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: refresh,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+        children: [
+          HistoryCalendar(
+            month: month,
+            counts: counts,
+            loading: async.isLoading,
+            onMonthChanged: onMonthChanged,
+            onDayTap: openDay,
+          ),
+          const SizedBox(height: 18),
+          SectionHeader(
+            title: AppStrings.workoutsInMonth,
+            trailing: sessions.isEmpty
+                ? null
+                : Text(
+                    czechPlural(
+                      sessions.length,
+                      'trénink',
+                      'tréninky',
+                      'tréninků',
+                    ),
+                    style: theme.textTheme.bodySmall,
+                  ),
+          ),
+          content,
+        ],
       ),
     );
   }
 
-  /// Vloží nadpis měsíce všude, kde začíná jiný než aktuální měsíc.
-  static List<_TimelineItem> _buildItems(List<WorkoutSession> sessions) {
-    final now = DateTime.now();
-    final items = <_TimelineItem>[];
-    String? lastMonth;
-    var isLatest = true;
-
-    for (final s in sessions) {
-      final local = s.startedAt.toLocal();
-      final monthKey = '${local.year}-${local.month}';
-      final isCurrentMonth = local.year == now.year && local.month == now.month;
-      if (monthKey != lastMonth && !isCurrentMonth) {
-        items.add(
-          _TimelineItem.month(
-            DateFormat('LLLL yyyy', 'cs').format(local).toUpperCase(),
-          ),
-        );
-      }
-      lastMonth = monthKey;
-      items.add(_TimelineItem.session(s, highlighted: isLatest));
-      isLatest = false;
-    }
-    return items;
-  }
-}
-
-class _TimelineItem {
-  _TimelineItem.month(this.monthLabel)
-      : session = null,
-        highlighted = false;
-
-  _TimelineItem.session(WorkoutSession this.session,
-      {required this.highlighted})
-      : monthLabel = null;
-
-  final String? monthLabel;
-  final WorkoutSession? session;
-  final bool highlighted;
-}
-
-class _TimelineRow extends StatelessWidget {
-  const _TimelineRow({required this.item, required this.isFirst});
-
-  final _TimelineItem item;
-  final bool isFirst;
-
-  @override
-  Widget build(BuildContext context) {
+  /// Víc tréninků v jednom dni: výběr v dolním panelu.
+  static void _showDaySheet(
+    BuildContext context,
+    DateTime day,
+    List<WorkoutSession> sessions,
+    Map<String, int> recordCounts,
+  ) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final outline = isDark ? AppColors.outline : AppColors.lightOutline;
-    final background =
-        isDark ? AppColors.background : AppColors.lightBackground;
-    final accent = AppColors.readableAccent(isDark);
-    final session = item.session;
-
-    return Stack(
-      children: [
-        // Svislá linka osy.
-        Positioned(
-          left: 9,
-          top: isFirst ? 10 : 0,
-          bottom: 0,
-          child: Container(width: 1, color: outline),
-        ),
-        Positioned(
-          left: session == null ? 4 : 3,
-          top: session == null ? 1 : 3,
-          child: Container(
-            width: session == null ? 11 : 13,
-            height: session == null ? 11 : 13,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: background,
-              border: Border.all(
-                width: 2,
-                color: item.highlighted ? accent : outline,
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.7,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            children: [
+              Text(
+                '${AppStrings.workoutsOnDay} '
+                '${DateFormat('d. M. yyyy', 'cs').format(day)}',
+                style: theme.textTheme.titleMedium,
               ),
-            ),
+              const SizedBox(height: 14),
+              for (final s in sessions)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: _SessionCard(
+                    session: s,
+                    highlighted: false,
+                    recordCount: recordCounts[s.id] ?? 0,
+                    showTime: true,
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      context.push('/history/${s.id}');
+                    },
+                  ),
+                ),
+            ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.only(left: 34, bottom: 18),
-          child: session == null
-              ? Text(
-                  item.monthLabel!,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontSize: 10,
-                    color: isDark ? AppColors.dim : AppColors.lightDim,
-                  ),
-                )
-              : _SessionEntry(
-                  session: session,
-                  highlighted: item.highlighted,
-                ),
-        ),
-      ],
+      ),
     );
   }
 }
 
+/// Den nad kartou tréninku.
 class _SessionEntry extends StatelessWidget {
-  const _SessionEntry({required this.session, required this.highlighted});
+  const _SessionEntry({
+    required this.session,
+    required this.highlighted,
+    required this.recordCount,
+  });
 
   final WorkoutSession session;
   final bool highlighted;
+  final int recordCount;
 
   @override
   Widget build(BuildContext context) {
@@ -177,53 +246,103 @@ class _SessionEntry extends StatelessWidget {
       children: [
         Text(day, style: theme.textTheme.labelSmall?.copyWith(fontSize: 10)),
         const SizedBox(height: 9),
-        AppCard(
+        _SessionCard(
+          session: session,
           highlighted: highlighted,
-          padding: const EdgeInsets.fromLTRB(16, 15, 12, 15),
+          recordCount: recordCount,
           onTap: () => context.push('/history/${session.id}'),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(session.routineName,
-                        style: theme.textTheme.titleMedium),
-                    const SizedBox(height: 7),
-                    Wrap(
-                      spacing: 14,
-                      children: [
-                        Text(
-                          formatDurationShort(session.durationSeconds ?? 0),
-                          style: theme.textTheme.bodySmall,
-                        ),
-                        if (session.setCount > 0)
-                          Text(
-                            czechPlural(
-                              session.setCount,
-                              'série',
-                              'série',
-                              'sérií',
-                            ),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.textTheme.titleMedium?.color,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              Icon(
-                Icons.chevron_right,
-                size: 20,
-                color: theme.colorScheme.onSurface,
-              ),
-            ],
-          ),
         ),
       ],
+    );
+  }
+}
+
+class _SessionCard extends StatelessWidget {
+  const _SessionCard({
+    required this.session,
+    required this.highlighted,
+    required this.recordCount,
+    required this.onTap,
+    this.showTime = false,
+  });
+
+  final WorkoutSession session;
+  final bool highlighted;
+
+  /// Kolik platných osobních rekordů padlo v tomto tréninku.
+  final int recordCount;
+  final VoidCallback onTap;
+
+  /// Ukázat čas začátku (ve výběru víc tréninků jednoho dne).
+  final bool showTime;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return AppCard(
+      highlighted: highlighted,
+      padding: const EdgeInsets.fromLTRB(16, 15, 12, 15),
+      onTap: onTap,
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        session.routineName,
+                        style: theme.textTheme.titleMedium,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (recordCount > 0) ...[
+                      const SizedBox(width: 8),
+                      RecordBadge(count: recordCount),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 7),
+                Wrap(
+                  spacing: 14,
+                  children: [
+                    if (showTime)
+                      Text(
+                        DateFormat('HH:mm').format(session.startedAt.toLocal()),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    Text(
+                      formatDurationShort(session.durationSeconds ?? 0),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    if (session.setCount > 0)
+                      Text(
+                        czechPlural(
+                          session.setCount,
+                          'série',
+                          'série',
+                          'sérií',
+                        ),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.textTheme.titleMedium?.color,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Icon(
+            Icons.chevron_right,
+            size: 20,
+            color: theme.colorScheme.onSurface,
+          ),
+        ],
+      ),
     );
   }
 }

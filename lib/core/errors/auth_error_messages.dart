@@ -1,17 +1,28 @@
-import '../constants/app_strings.dart';
+import 'package:gym_log/core/constants/app_strings.dart';
 
-/// Překlad technických chybových hlášek autentizace na české věty pro uživatele.
+/// Překlad technických chybových hlášek autentizace na české věty
+/// pro uživatele.
 ///
-/// Supabase vrací anglické zprávy a síťové výpadky balí do `AuthException`
+/// Přednost má strojový kód chyby ze Supabase Auth ([code], např.
+/// `weak_password`) — je přesný a nezmění se s formulací anglické zprávy.
+/// U slabého hesla server posílá i důvody ([weakPasswordReasons]:
+/// `length`, `characters`, `pwned`). Starší odpovědi a síťové výpadky kód
+/// nemají, ty se rozpoznají podle textu: Supabase je balí do `AuthException`
 /// s textem typu `ClientException with SocketException: Failed host lookup`.
-/// Takovou hlášku nemá smysl ukazovat uživateli — tahle funkce z ní udělá
-/// srozumitelnou větu a technický detail nechá jen do logu.
-String czechAuthMessage(String rawMessage, {int? statusCode}) {
+String czechAuthMessage(
+  String rawMessage, {
+  int? statusCode,
+  String? code,
+  List<String> weakPasswordReasons = const [],
+}) {
   final message = rawMessage.toLowerCase();
 
   if (isNetworkErrorMessage(rawMessage)) {
     return AppStrings.errorNoConnection;
   }
+
+  final byCode = _messageForCode(code, weakPasswordReasons);
+  if (byCode != null) return byCode;
 
   if (message.contains('invalid login credentials') ||
       message.contains('invalid credentials')) {
@@ -35,9 +46,22 @@ String czechAuthMessage(String rawMessage, {int? statusCode}) {
     return AppStrings.errorInvalidEmail;
   }
 
+  if (message.contains('email address') && message.contains('is invalid')) {
+    return AppStrings.errorEmailRejected;
+  }
+
+  if (message.contains('password should contain')) {
+    return AppStrings.errorPasswordCharacters;
+  }
+
+  if (message.contains('password should be at least') ||
+      message.contains('password is too short')) {
+    return AppStrings.errorPasswordTooShort;
+  }
+
   if (message.contains('password should be') ||
-      message.contains('password is too short') ||
-      message.contains('weak_password')) {
+      message.contains('weak_password') ||
+      message.contains('weak password')) {
     return AppStrings.errorWeakPassword;
   }
 
@@ -53,6 +77,49 @@ String czechAuthMessage(String rawMessage, {int? statusCode}) {
   }
 
   return AppStrings.errorGeneric;
+}
+
+/// Hláška podle kódu chyby Supabase Auth; null = kód neznámý nebo chybí.
+String? _messageForCode(String? code, List<String> weakPasswordReasons) {
+  switch (code) {
+    case 'weak_password':
+      if (weakPasswordReasons.contains('length')) {
+        return AppStrings.errorPasswordTooShort;
+      }
+      if (weakPasswordReasons.contains('characters')) {
+        return AppStrings.errorPasswordCharacters;
+      }
+      if (weakPasswordReasons.contains('pwned')) {
+        return AppStrings.errorPasswordPwned;
+      }
+      return AppStrings.errorWeakPassword;
+    case 'invalid_credentials':
+      return AppStrings.errorInvalidCredentials;
+    case 'email_not_confirmed':
+      return AppStrings.errorEmailNotConfirmed;
+    case 'email_exists':
+    case 'user_already_exists':
+    case 'identity_already_exists':
+      return AppStrings.errorEmailTaken;
+    case 'email_address_invalid':
+      return AppStrings.errorEmailRejected;
+    case 'email_address_not_authorized':
+      return AppStrings.errorEmailNotAuthorized;
+    case 'signup_disabled':
+    case 'email_provider_disabled':
+      return AppStrings.errorSignupDisabled;
+    case 'user_banned':
+      return AppStrings.errorUserBanned;
+    case 'over_email_send_rate_limit':
+      return AppStrings.errorEmailRateLimit;
+    case 'over_request_rate_limit':
+      return AppStrings.errorTooManyRequests;
+    case 'request_timeout':
+    case 'hook_timeout':
+    case 'hook_timeout_after_retry':
+      return AppStrings.errorServerTimeout;
+  }
+  return null;
 }
 
 /// Rozpozná výpadek sítě podle textu výjimky.

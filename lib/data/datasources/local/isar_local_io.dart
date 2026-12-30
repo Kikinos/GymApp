@@ -1,10 +1,9 @@
 import 'dart:convert';
 
+import 'package:gym_log/data/datasources/local/isar_schemas.dart';
+import 'package:gym_log/data/datasources/local/isar_service.dart';
+import 'package:gym_log/data/datasources/local/local_records.dart';
 import 'package:isar/isar.dart';
-
-import 'isar_schemas.dart';
-import 'isar_service.dart';
-import 'local_records.dart';
 
 /// Local cache backed by Isar, with an in-memory fallback.
 class IsarLocalDataSource {
@@ -188,6 +187,29 @@ class IsarLocalDataSource {
       if (draft != null) {
         await isar.workoutDraftEntitys.delete(draft.id);
       }
+    });
+  }
+
+  /// Smaže data uživatele (rutiny a rozpracovaný trénink) — při odhlášení.
+  ///
+  /// Cache katalogu cviků zůstává: není osobní a stahovat ji znovu je
+  /// pomalé. S [keepPendingSync] zůstanou rutiny, které se ještě
+  /// nepodařilo odeslat na server.
+  Future<void> clearUserData({bool keepPendingSync = false}) async {
+    _routines.removeWhere((_, r) => !keepPendingSync || !r.pendingSync);
+    _draft = null;
+    final isar = _isar;
+    if (isar == null) return;
+    await isar.writeTxn(() async {
+      if (keepPendingSync) {
+        await isar.localRoutineEntitys
+            .filter()
+            .pendingSyncEqualTo(false)
+            .deleteAll();
+      } else {
+        await isar.localRoutineEntitys.clear();
+      }
+      await isar.workoutDraftEntitys.clear();
     });
   }
 

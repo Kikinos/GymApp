@@ -1,11 +1,13 @@
+import 'package:gym_log/core/utils/one_rep_max.dart';
+
 /// Completed or in-progress workout session.
 class WorkoutSession {
   const WorkoutSession({
     required this.id,
     required this.userId,
-    this.routineId,
     required this.routineName,
     required this.startedAt,
+    this.routineId,
     this.finishedAt,
     this.durationSeconds,
     this.notes,
@@ -47,55 +49,90 @@ class WorkoutSession {
   }
 }
 
-/// A single logged set during a workout.
-class LoggedSet {
-  const LoggedSet({
-    required this.id,
-    required this.sessionId,
+/// Cvik v uloženém tréninku (tabulka `workout_exercises`) i se sériemi.
+///
+/// Při ukládání [id] a [position] doplní databáze — pořadí cviků
+/// i sérií určuje pozice v seznamu.
+class WorkoutExercise {
+  const WorkoutExercise({
     required this.exerciseId,
     required this.exerciseName,
+    this.id = '',
+    this.position = 0,
+    this.sets = const [],
+  });
+
+  final String id;
+
+  /// Pořadí cviku v tréninku od 0.
+  final int position;
+  final String exerciseId;
+
+  /// Snímek názvu cviku v době tréninku.
+  final String exerciseName;
+  final List<LoggedSet> sets;
+
+  /// Nejvyšší odhad 1RM ze sérií; null u cviků bez váhy.
+  double? get bestEstimated1rm {
+    double? best;
+    for (final set in sets) {
+      final e1rm = estimatedOneRepMax(set.weight, set.reps);
+      if (e1rm != null && (best == null || e1rm > best)) best = e1rm;
+    }
+    return best;
+  }
+}
+
+/// Objem tréninku v kg: součet váha × opakování přes všechny série.
+/// Série bez váhy (vlastní váha těla) se nezapočítávají — stejně jako
+/// v databázové funkci `get_profile_stats`.
+double workoutVolumeKg(Iterable<WorkoutExercise> exercises) {
+  var total = 0.0;
+  for (final exercise in exercises) {
+    for (final set in exercise.sets) {
+      final weight = set.weight;
+      if (weight != null) total += weight * set.reps;
+    }
+  }
+  return total;
+}
+
+/// Odcvičená série cviku (tabulka `logged_sets`).
+class LoggedSet {
+  const LoggedSet({
     required this.setNumber,
     required this.reps,
+    this.id = '',
     this.weight,
-    this.exerciseOrder = 0,
     this.loggedAt,
   });
 
   final String id;
-  final String sessionId;
-  final String exerciseId;
-  final String exerciseName;
+
+  /// Pořadí série v rámci cviku od 1.
   final int setNumber;
   final int reps;
+
+  /// Váha v kg; null = cvik s vlastní vahou.
   final double? weight;
 
-  /// Pořadí cviku v tréninku — detail podle něj řadí série.
-  final int exerciseOrder;
+  /// Kdy uživatel sérii odškrtl.
   final DateTime? loggedAt;
+}
 
-  LoggedSet copyWith({
-    String? id,
-    String? sessionId,
-    String? exerciseId,
-    String? exerciseName,
-    int? setNumber,
-    int? reps,
-    double? weight,
-    int? exerciseOrder,
-    DateTime? loggedAt,
-  }) {
-    return LoggedSet(
-      id: id ?? this.id,
-      sessionId: sessionId ?? this.sessionId,
-      exerciseId: exerciseId ?? this.exerciseId,
-      exerciseName: exerciseName ?? this.exerciseName,
-      setNumber: setNumber ?? this.setNumber,
-      reps: reps ?? this.reps,
-      weight: weight ?? this.weight,
-      exerciseOrder: exerciseOrder ?? this.exerciseOrder,
-      loggedAt: loggedAt ?? this.loggedAt,
-    );
-  }
+/// Jeden trénink v historii cviku: kdy a v jaké rutině se cvik cvičil.
+class ExerciseHistoryEntry {
+  const ExerciseHistoryEntry({
+    required this.sessionId,
+    required this.routineName,
+    required this.startedAt,
+    required this.exercise,
+  });
+
+  final String sessionId;
+  final String routineName;
+  final DateTime startedAt;
+  final WorkoutExercise exercise;
 }
 
 /// Osobní rekord cviku: série s nejvyšším odhadem 1RM.
@@ -109,11 +146,11 @@ class PersonalRecord {
     required this.userId,
     required this.exerciseId,
     required this.exerciseName,
+    required this.achievedAt,
     this.weight,
     this.reps,
     this.estimated1rm,
     this.sessionId,
-    required this.achievedAt,
   });
 
   final String id;
